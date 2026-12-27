@@ -20,7 +20,7 @@ Not in v1: scene illustrations, iOS, sharing, offline AI.
 
 | | **Local** (default) | **Supabase** |
 |---|---|---|
-| When | `VITE_SUPABASE_URL` empty | `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` set |
+| When | `SUPABASE_URL` empty | `SUPABASE_URL` + `SUPABASE_ANON_KEY` set |
 | Books, progress, stats | this browser's IndexedDB | Postgres + private Storage bucket, RLS |
 | AI questions | dev server's `/api/ask` (key in `.env`) | Edge Function `ask` (key as function secret) |
 
@@ -55,7 +55,7 @@ Installing as an app needs HTTPS, so for the real install deploy it (below).
    npx supabase secrets set GEMINI_API_KEY=<your key>
    npx supabase functions deploy ask
    ```
-4. Put the project URL and **anon** key in `.env` as `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.
+4. Put the project URL and **anon** key in `.env` as `SUPABASE_URL` / `SUPABASE_ANON_KEY`.
    The app then asks you to sign in once on each device.
 
 Get a key at https://aistudio.google.com/apikey. `GEMINI_MODEL` defaults to `gemini-flash-latest`; set it to pin a specific model.

@@ -113,8 +113,19 @@ function mockAnswer(sections = [], cutoff = {}, selection) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  // Only these two Supabase values are built into the app (both are public by
+  // design; access is protected by row-level security). They are read from
+  // SUPABASE_URL / SUPABASE_ANON_KEY (e.g. Vercel's environment variables),
+  // falling back to the older VITE_ names. No other SUPABASE_* variable, such
+  // as a service key, can reach the browser this way.
+  const supaUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
+  const supaKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || "";
   return {
     plugins: [localAsk(env)],
+    define: {
+      __SUPABASE_URL__: JSON.stringify(supaUrl),
+      __SUPABASE_ANON_KEY__: JSON.stringify(supaKey),
+    },
     server: { port: 5173 },
     build: { target: "es2020", chunkSizeWarningLimit: 1500 },
   };
