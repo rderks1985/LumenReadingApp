@@ -349,10 +349,11 @@ async function openBook(id) {
       onDismiss: () => hideSelTool(),
     });
     await R.reader.open(buf, R.placeCfi, prefs);
+    R.reader.wireMargins($("readerStage"));
     $("readerLoading").style.display = "none";
     R.session = await store.startSession(id).catch(() => null);
     R.maxAbs = R.desc?.abs || 0;
-    if (!localStorage.getItem("lumen.hinted")) { flashHint(); localStorage.setItem("lumen.hinted", "1"); }
+    if (!localStorage.getItem("lumen.hinted2")) { flashHint(); localStorage.setItem("lumen.hinted2", "1"); }
   } catch (e) {
     $("readerLoading").innerHTML = `<div class="notice err" style="padding:30px"><div class="ni">${ICON.warn}</div><div><h4>Couldn’t open this book</h4><p>${esc(e.message)}</p></div><button class="btn btn-ghost" data-go="library">Back to library</button></div>`;
   }
@@ -388,9 +389,10 @@ window.addEventListener("pagehide", () => R.flushSession?.(true));
 
 function updateFooter(d) {
   const p = Math.round(d.percent * 100);
-  $("fbar").style.width = p + "%";
   $("rbBar").style.width = p + "%";
-  $("fpage").textContent = `${d.chapter ? trim(d.chapter, 22) + " · " : ""}${d.page} / ${d.pages}`;
+  // chapter name may shorten with "…"; the page count is always shown in full
+  $("fchap").textContent = d.chapter || "";
+  $("fpage").textContent = `Page ${d.page} of ${d.pages}`;
   const leftChars = Math.max(0, (R.book?.total_chars || 0) * (1 - d.percent));
   const mins = Math.round(leftChars / 5.5 / 250); // ~5.5 chars/word, 250 wpm
   $("rbPct").textContent = `${p}% · ${mins >= 60 ? Math.round(mins / 60) + " h" : mins + " min"} left`;

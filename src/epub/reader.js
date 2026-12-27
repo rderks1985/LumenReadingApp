@@ -208,26 +208,11 @@ export class Reader {
   _wire(contents) {
     const doc = contents.document;
     try { normalizeLayout(doc, { justify: !!this.justify }); } catch (e) { console.warn("[lumen] layout normalize failed", e); }
-    let sx = 0, sy = 0, st = 0, down = false, lastTouch = 0;
-    const start = (x, y) => { sx = x; sy = y; st = Date.now(); down = true; };
-    // Android follows every touch with emulated mousedown/mouseup; handling
-    // both would run each tap twice (menu opens, then closes again at once).
-    const isEmulated = () => Date.now() - lastTouch < 800;
-    const end = (x, y, target) => {
-      if (!down) return;
-      down = false;
-      const dx = x - sx, dy = y - sy, dt = Date.now() - st;
-      const sel = contents.window.getSelection();
-      if (sel && !sel.isCollapsed) return; // native selection in progress: leave it alone
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) { dx < 0 ? this.next() : this.prev(); return; }
-      if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx) * 1.4 && dt < 900) { dy < 0 ? this.cb.onSwipeUp?.() : this.cb.onSwipeDown?.(); return; }
-      if (Math.abs(dx) + Math.abs(dy) < 12 && dt < 500) this._tap(x, y, contents, target);
-    };
-    doc.addEventListener("touchstart", (e) => { lastTouch = Date.now(); const t = e.changedTouches[0]; start(t.clientX, t.clientY); }, { passive: true });
-    doc.addEventListener("touchend", (e) => { lastTouch = Date.now(); const t = e.changedTouches[0]; end(t.clientX, t.clientY, e.target); });
-    doc.addEventListener("touchcancel", () => { lastTouch = Date.now(); down = false; });
-    doc.addEventListener("mousedown", (e) => { if (e.button === 0 && !isEmulated()) start(e.clientX, e.clientY); });
-    doc.addEventListener("mouseup", (e) => { if (e.button === 0 && !isEmulated()) end(e.clientX, e.clientY, e.target); });
+    gestures(doc, {
+      selecting: () => { const sel = contents.window.getSelection(); return sel && !sel.isCollapsed; },
+      swipe: (dir) => this._swipe(dir),
+      tap: (x, y, target, hold) => this._tap(x, y, contents, target, hold),
+    });
     // links inside the book: follow them inside the reader
     doc.addEventListener("click", (e) => {
       const a = e.target.closest?.("a[href]");
@@ -235,10 +220,19 @@ export class Reader {
     });
   }
 
-  _tap(x, y, contents, target) {
-    // tap on a link → follow it
+  _swipe(dir) {
+    if (dir === "left") this.next();
+    else if (dir === "right") this.prev();
+    else if (dir === "up") this.cb.onSwipeUp?.();
+    else this.cb.onSwipeDown?.();
+  }
+
+  // A quick tap turns the page (left 30% back, the rest forward); holding a
+  // word briefly (hold) looks it up. A longer press is the phone's own text
+  // selection, handled by _selected().
+  _tap(x, y, contents, target, hold) {
     const a = target?.closest?.("a[href]");
-    if (a) {
+    if (a && !hold) {
       const href = a.getAttribute("href");
       if (!/^https?:/i.test(href)) {
         try { this.rendition.display(contents.section.canonical ? new URL(href, "http://x/" + contents.section.href).pathname.slice(1) : href); } catch {}
@@ -248,21 +242,68 @@ export class Reader {
     // with the controls or a toolbar open, a tap just closes them
     if (this.cb.chromeOpen?.()) { this.cb.onTapMiddle?.(); return; }
     if (this.selCfi) { this.clearSelection(); this.cb.onDismiss?.(); return; }
-    const w = wordAt(contents.document, x, y);
-    const fr = contents.document.defaultView.frameElement.getBoundingClientRect();
-    const er = this.el.getBoundingClientRect();
-    const px = fr.left + x - er.left;
-    // outer edges (outside the words) turn pages, like most readers
-    if (!w && px < er.width * 0.2) { this.prev(); return; }
-    if (!w && px > er.width * 0.8) { this.next(); return; }
-    if (w) {
+    if (hold) {
+      const w = wordAt(contents.document, x, y);
+      if (!w) return;
       const cfi = contents.cfiFromRange(w.range);
       this._mark(cfi);
       this.cb.onWord?.({ word: w.word, cfi, rect: this._toPage(w.range.getBoundingClientRect(), contents), spine_index: contents.sectionIndex, context: w.context });
       return;
     }
-    this.cb.onTapMiddle?.();
+    const fr = contents.document.defaultView.frameElement.getBoundingClientRect();
+    this._turnAt(fr.left + x);
   }
+
+  // page turn for a tap at viewport x
+  _turnAt(vx) {
+    const er = this.el.getBoundingClientRect();
+    (vx - er.left < er.width * 0.3) ? this.prev() : this.next();
+  }
+
+  // Taps and swipes in the margins around the page (outside the book frame)
+  // count too, so the whole reading area is one big gesture surface.
+  wireMargins(stage) {
+    stage._lumenReader = this;
+    if (stage._lumenWired) return;
+    stage._lumenWired = true;
+    gestures(stage, {
+      selecting: () => false,
+      swipe: (dir) => stage._lumenReader?._swipe(dir),
+      tap: (x, y, target, hold) => {
+        const r = stage._lumenReader;
+        if (!r || hold || target.closest?.("#epubView iframe")) return;
+        if (r.cb.chromeOpen?.()) { r.cb.onTapMiddle?.(); return; }
+        if (r.selCfi) { r.clearSelection(); r.cb.onDismiss?.(); return; }
+        r._turnAt(x);
+      },
+    });
+  }
+}
+
+const HOLD_MS = 300;
+
+// Shared touch/mouse gesture reader: horizontal swipe, vertical swipe, tap or
+// short hold. Android follows every touch with emulated mouse events; those
+// are ignored so a tap is never handled twice.
+function gestures(target, { selecting, swipe, tap }) {
+  let sx = 0, sy = 0, st = 0, down = false, lastTouch = 0;
+  const emulated = () => Date.now() - lastTouch < 800;
+  const start = (x, y) => { sx = x; sy = y; st = Date.now(); down = true; };
+  const end = (x, y, el) => {
+    if (!down) return;
+    down = false;
+    if (selecting()) return; // the phone's own selection is in progress
+    const dx = x - sx, dy = y - sy, dt = Date.now() - st;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax > 30 && ax > ay * 1.2) return swipe(dx < 0 ? "left" : "right");
+    if (ay > 50 && ay > ax * 1.4 && dt < 900) return swipe(dy < 0 ? "up" : "down");
+    if (ax + ay < 14) tap(x, y, el, dt >= HOLD_MS);
+  };
+  target.addEventListener("touchstart", (e) => { lastTouch = Date.now(); const t = e.changedTouches[0]; start(t.clientX, t.clientY); }, { passive: true });
+  target.addEventListener("touchend", (e) => { lastTouch = Date.now(); const t = e.changedTouches[0]; end(t.clientX, t.clientY, e.target); });
+  target.addEventListener("touchcancel", () => { lastTouch = Date.now(); down = false; });
+  target.addEventListener("mousedown", (e) => { if (e.button === 0 && !emulated()) start(e.clientX, e.clientY); });
+  target.addEventListener("mouseup", (e) => { if (e.button === 0 && !emulated()) end(e.clientX, e.clientY, e.target); });
 }
 
 // epub.js runs its task queues on requestAnimationFrame, which browsers pause

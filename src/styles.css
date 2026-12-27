@@ -187,10 +187,11 @@ input,select{font-family:inherit}
 .reader-footer .fmenu{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:7px;padding:0 6px;border-radius:12px;-webkit-tap-highlight-color:transparent;touch-action:none}
 .reader-footer .fmenu:active{background:var(--surface-2)}
 .reader-footer .fgrip{align-self:center;width:34px;height:4px;border-radius:2px;background:var(--line-strong)}
-.reader-footer .frow{display:flex;align-items:center;gap:12px;min-width:0}
-.reader-footer .fbar{flex:1;height:5px;border-radius:3px;background:var(--surface-2);overflow:hidden}
-.reader-footer .fbar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .3s var(--ease)}
-.reader-footer .fpage{font-size:12.5px;color:var(--ink-soft);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:52%;overflow:hidden;text-overflow:ellipsis}
+.reader-footer .frow{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
+.reader-footer .fchap{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--muted);font-weight:500}
+.reader-footer .fchap:empty{display:none}
+.reader-footer .fchap:not(:empty)::after{content:" ·"}
+.reader-footer .fpage{flex:0 0 auto;font-size:12.5px;color:var(--ink-soft);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .reader-footer .fnav{width:32px;height:32px;border-radius:9px;color:var(--ink-soft);font-size:24px;line-height:1;display:grid;place-items:center;transition:opacity .2s}
 .reader-footer .fnav:hover{background:var(--surface-2)}
 
