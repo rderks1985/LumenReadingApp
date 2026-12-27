@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.local
+supabase/.temp
+supabase/functions/.env
+*.local.json
+.claude/settings.local.json

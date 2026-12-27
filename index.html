@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2e8b6a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>Lumen</title>
+</head>
+<body>
+<div class="app" data-theme="light" id="app">
+
+  <!-- ========== LOCK (passcode) ========== -->
+  <section class="view overlay" id="v-lock">
+    <div class="signin-inner">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14M3 18V5a2 2 0 012-2h4a3 3 0 013 3M21 18V5a2 2 0 00-2-2h-4a3 3 0 00-3 3"/></svg></div>
+      <h2 id="lockTitle">Welcome back</h2>
+      <p id="lockMsg">Your private library. Enter your passcode to continue reading.</p>
+      <div class="pin" id="pinDots"><b></b><b></b><b></b><b></b></div>
+      <div class="keypad" id="keypad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button class="fn blank" aria-hidden="true">&nbsp;</button><button>0</button><button class="fn" data-fn="del">Delete</button>
+      </div>
+    </div>
+    <div class="signin-foot" id="lockFoot">This device only · No account, no cloud sign-up</div>
+  </section>
+
+  <!-- ========== CONNECT (Supabase sign-in, once per device) ========== -->
+  <section class="view overlay" id="v-connect">
+    <div class="signin-inner">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14M3 18V5a2 2 0 012-2h4a3 3 0 013 3M21 18V5a2 2 0 00-2-2h-4a3 3 0 00-3 3"/></svg></div>
+      <h2>Connect</h2>
+      <p id="connectMsg">Sign in to your private Lumen backend once on this device.</p>
+      <form class="form" id="connectForm">
+        <input class="field" type="email" id="cEmail" placeholder="Email" autocomplete="username" required>
+        <input class="field" type="password" id="cPass" placeholder="Password" autocomplete="current-password" required>
+        <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+      </form>
+    </div>
+    <div class="signin-foot">Single user · the account you created in Supabase</div>
+  </section>
+
+  <!-- ========== LIBRARY ========== -->
+  <section class="view" id="v-library">
+    <div class="topbar">
+      <span class="title">Library</span>
+      <div style="display:flex;gap:2px;align-items:center">
+        <span class="mode-pill" id="modePill"></span>
+        <button class="icon-btn" aria-label="App settings" data-sheet="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+        <button class="icon-btn" aria-label="To-read list" data-go="tbr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2"/><circle cx="5" cy="18" r="1.2"/></svg></button>
+        <button class="icon-btn" aria-label="Reading stats" data-go="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg></button>
+        <button class="icon-btn" aria-label="Import book" data-sheet="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </div>
+    <div class="scroll" id="libScroll">
+      <div id="continueWrap"></div>
+      <div class="lib-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="libSearch" placeholder="Search title or author" aria-label="Search books">
+        <button class="clr" id="libSearchClr" aria-label="Clear search">✕</button>
+      </div>
+      <div class="lib-filter" id="libFilter">
+        <button class="on" data-filter="all">All books</button>
+        <button data-filter="reading">Reading</button>
+        <button data-filter="finished">Finished</button>
+        <button data-filter="unread">Unread</button>
+      </div>
+      <div class="sec-head"><h4 id="shelfHead">All books</h4><button id="sortBtn">Recent</button></div>
+      <div class="shelf" id="shelf"></div>
+    </div>
+    <div class="empty-lib" id="libEmpty" style="display:none">
+      <div class="em-ill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z"/></svg></div>
+      <h3>Your library is empty</h3>
+      <p>Add an EPUB from your device to start reading. Everything stays private to you.</p>
+      <button class="btn btn-primary" style="padding:14px 26px" data-pick><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Import an EPUB</button>
+    </div>
+    <input type="file" id="filePick" accept=".epub,application/epub+zip" multiple hidden>
+  </section>
+
+  <!-- ========== READER ========== -->
+  <section class="view" id="v-reader">
+    <div class="visit-banner" id="visitBanner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/></svg>
+      <div class="vt">Viewing an earlier passage<small id="visitWhere">a source for your answer — not your place</small></div>
+      <button class="sec" id="visitAnswer">Answer</button>
+      <button id="visitBack">My place</button>
+    </div>
+
+    <div class="reader-top" id="readerTop">
+      <button class="icon-btn" aria-label="Back to library" id="readerBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <div class="mid"><div class="bk" id="rtBook"></div><div class="ch" id="rtChap"></div></div>
+      <button class="icon-btn" aria-label="Chapters" data-sheet="chapters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    </div>
+
+    <div class="reader-stage" id="readerStage">
+      <div id="epubView"></div>
+      <div class="reader-loading" id="readerLoading"><span style="display:flex;gap:10px;align-items:center"><span class="orb"></span>Opening book…</span></div>
+      <div class="tap-hint" id="tapHint">Swipe or tap the edges to turn the page · swipe up or tap the bar below for the menu · tap a word to translate</div>
+    </div>
+
+    <div class="reader-footer">
+      <button class="fnav" id="fprev" aria-label="Previous page">‹</button>
+      <button class="fmenu" id="fmenu" aria-label="Show reading menu">
+        <span class="fgrip" aria-hidden="true"></span>
+        <span class="frow"><span class="fbar"><i id="fbar"></i></span><span class="fpage" id="fpage"></span></span>
+      </button>
+      <button class="fnav" id="fnext" aria-label="Next page">›</button>
+    </div>
+
+    <div class="reader-bottom" id="readerBottom">
+      <div class="rb-progress">
+        <div class="bar"><i id="rbBar"></i></div>
+        <span class="pct" id="rbPct"></span>
+      </div>
+      <div class="rb-row">
+        <button class="rb-icon" aria-label="Chapters" data-sheet="chapters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+        <button class="rb-icon" aria-label="Appearance" data-sheet="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 011-1h2M4 17v2a1 1 0 001 1h2M20 7V5a1 1 0 00-1-1h-2M20 17v2a1 1 0 01-1 1h-2M7 8v8M12 7v10M17 10v4"/></svg></button>
+        <button class="ask-btn" id="askBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 00-9 9c0 1.5.4 2.9 1 4.1L3 21l5-1a9 9 0 10 4-17z"/><path d="M12 8v4M12 16h.01" stroke-width="2.2"/></svg>Ask</button>
+        <button class="rb-icon" aria-label="Bookmark" id="bmBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg></button>
+      </div>
+    </div>
+    <div class="seltool" id="selTool"></div>
+    <div class="dimmer" id="dimmer"></div>
+  </section>
+
+  <!-- ========== STATS ========== -->
+  <section class="view" id="v-stats">
+    <div class="topbar">
+      <button class="icon-btn" aria-label="Back" data-go="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <span class="title" style="font-size:22px">Reading Stats</span>
+      <span style="width:42px"></span>
+    </div>
+    <div class="stats-seg" id="statsSeg">
+      <button class="on" data-period="month">Month</button>
+      <button data-period="year">Year</button>
+    </div>
+    <div class="period-nav">
+      <button id="prevP" aria-label="Previous period"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <span class="plabel" id="pLabel"></span>
+      <button id="nextP" aria-label="Next period"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+    </div>
+    <div class="scroll"><div id="statsContent"></div></div>
+  </section>
+
+  <!-- ========== TO-READ LIST ========== -->
+  <section class="view" id="v-tbr">
+    <div class="topbar">
+      <button class="icon-btn" aria-label="Back" data-go="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <span class="title" style="font-size:22px">To Read</span>
+      <button class="icon-btn" aria-label="Import a to-read list" id="tbrImportBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button>
+    </div>
+    <div id="tbrLists" class="lib-filter tbr-lists"></div>
+    <div class="tbr-head" id="tbrHead"></div>
+    <div class="lib-filter" id="tbrFilter">
+      <button class="on" data-tf="all">All</button>
+      <button data-tf="left">To read</button>
+      <button data-tf="done">Crossed off</button>
+    </div>
+    <div class="scroll" id="tbrScroll"><div id="tbrBody"></div></div>
+    <div class="tbr-total" id="tbrTotal"></div>
+    <input type="file" id="tbrPick" accept=".mhtml,.mht,.html,.htm,text/html,multipart/related" hidden>
+  </section>
+
+  <!-- ========== SHEETS ========== -->
+  <div class="scrim" id="scrim"></div>
+
+  <div class="sheet" id="sheet-import">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Add a book</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body">
+      <button class="shortcut" data-pick><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></span><span><span class="sc-t">Choose an EPUB file</span><span class="sc-d">From your device storage or downloads</span></span></button>
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:14px 2px 2px" id="importNote"></p>
+    </div>
+  </div>
+
+  <div class="sheet" id="sheet-settings">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Settings</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="setting-row">
+        <label>App theme</label>
+        <div class="appear-seg app-seg" id="appThemeSeg">
+          <button data-apptheme="light"><span class="sw" style="background:#f5f5f3"></span>Light</button>
+          <button data-apptheme="sepia"><span class="sw" style="background:#f6ecd6"></span>Sepia</button>
+          <button data-apptheme="dark"><span class="sw" style="background:#1d1b19"></span>Dark</button>
+          <button data-apptheme="system"><span class="sw sw-sys"></span>Auto</button>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:0;line-height:1.5">For the library, to-read list and stats. The reader keeps its own theme (Aa in the reader). Auto follows your phone’s dark mode.</p>
+    </div>
+  </div>
+
+  <div class="sheet" id="sheet-chapters">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3 id="chapTitle">Contents</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="chapList"></div>
+  </div>
+
+  <div class="sheet" id="sheet-appearance">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Appearance</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="setting-row">
+        <label>Theme</label>
+        <div class="appear-seg" id="themeSeg">
+          <button data-theme="light"><span class="sw" style="background:#fbfaf7"></span>Light</button>
+          <button data-theme="sepia"><span class="sw" style="background:#f6ecd6"></span>Sepia</button>
+          <button data-theme="dark"><span class="sw" style="background:#1d1b19"></span>Dark</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Typeface</label>
+        <div class="font-opts" id="fontOpts">
+          <button data-font="serif" style="font-family:Georgia,serif">Aa<small>Serif</small></button>
+          <button data-font="sans" style="font-family:system-ui">Aa<small>Sans</small></button>
+          <button data-font="book" style="font-family:'Iowan Old Style',Palatino,serif">Aa<small>Book</small></button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Text size</label>
+        <div class="sizes">
+          <button class="sm" data-size="-1">A</button>
+          <div class="track"><i id="sizeKnob"></i></div>
+          <button class="lg" data-size="1">A</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Brightness <span class="bright-val" id="brightVal"></span></label>
+        <div class="bright">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 4v1.5M12 18.5V20M4 12h1.5M18.5 12H20"/></svg>
+          <input type="range" id="brightRange" min="30" max="100" step="1" aria-label="Brightness">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Text alignment</label>
+        <div class="appear-seg" id="alignSeg">
+          <button data-justify="0">Left</button>
+          <button data-justify="1">Justified</button>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:0">Your place is kept when you change these.</p>
+    </div>
+  </div>
+
+  <div class="sheet" id="sheet-ask">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Ask about the book</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="cutoff-row"><span class="cutoff" id="askCutoff"></span></div>
+      <div id="askSelected"></div>
+      <button class="shortcut" data-ask="recent"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span><span class="sc-t">What just happened?</span><span class="sc-d">Catch me up on the last few pages</span></span></button>
+      <button class="shortcut" data-ask="recap"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><span><span class="sc-t">Recap this chapter so far</span><span class="sc-d">A spoiler-safe summary up to your spot</span></span></button>
+      <button class="shortcut" id="askPortraits"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M6.5 19c1-3 3-4.5 5.5-4.5s4.5 1.5 5.5 4.5"/></svg></span><span><span class="sc-t">Character portraits</span><span class="sc-d">Draw a character from how the book describes them</span></span></button>
+      <div class="drawer-divider">Ask anything</div>
+      <form class="ask-field" id="askForm">
+        <input id="askInput" placeholder="e.g. Why did they leave so early?" autocomplete="off" enterkeyhint="send">
+        <button class="ask-send" id="askSend" type="submit" disabled aria-label="Ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+      </form>
+    </div>
+  </div>
+
+  <div class="sheet" id="sheet-answer">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Answer</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="answerBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-dict">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Dictionary</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="dictBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-finish">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3 id="finishTitle">Book details</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="finishBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-portraits">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Character portraits</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="portraitsBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-portrait">
+    <div class="grab"></div>
+    <div class="sheet-head"><button class="icon-btn" id="portraitBack" aria-label="Back to portraits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><h3 id="portraitTitle"></h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="portraitBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-generic">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3 id="genericTitle"></h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="genericBody"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
