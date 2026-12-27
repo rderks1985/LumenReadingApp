@@ -25,6 +25,9 @@ const ICON = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
   ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
   portrait: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M6.5 19c1-3 3-4.5 5.5-4.5s4.5 1.5 5.5 4.5"/></svg>',
@@ -70,7 +73,7 @@ window.addEventListener("popstate", () => {
 });
 
 /* ============================================================ state + prefs */
-const S = { screen: null, books: [], finished: [], filter: "all", query: "", sort: "recent", imports: [], period: "month", pm: new Date().getMonth(), py: new Date().getFullYear() };
+const S = { screen: null, books: [], finished: [], filter: "all", query: "", sort: "recent", imports: [], period: "year", pm: new Date().getMonth(), py: new Date().getFullYear() };
 const prefs = Object.assign({ theme: "light", appTheme: "light", font: "serif", size: 2, justify: false, brightness: 100 }, JSON.parse(localStorage.getItem("lumen.prefs") || "{}"));
 const savePrefs = () => localStorage.setItem("lumen.prefs", JSON.stringify(prefs));
 // Two themes: prefs.theme is the reader's page; prefs.appTheme is everything else
@@ -218,7 +221,6 @@ function renderShelf() {
   const sh = $("shelf");
   let html = "";
   if (S.filter === "all" && !q) {
-    html += `<div class="bookcard"><button class="import-tile" data-pick>${ICON.plus}<span>Import EPUB</span></button><div class="bmeta"><div class="t" style="color:var(--muted)">Add a book</div></div></div>`;
     html += S.imports.map(importCard).join("");
   }
   let list = S.books.filter(cfg.test);
@@ -277,6 +279,9 @@ function bookMenu(id) {
   $("genericBody").innerHTML = `
     <button class="shortcut" data-act="open"><span class="sc-ic">${ICON.book}</span><span><span class="sc-t">Read</span><span class="sc-d">${b.progress ? `${pct(b)}% · ${esc(b.progress.chapter || "")}` : "Start from the beginning"}</span></span></button>
     <button class="shortcut" data-act="portraits"><span class="sc-ic">${ICON.portrait}</span><span><span class="sc-t">Character portraits</span><span class="sc-d">Draw and keep pictures of characters</span></span></button>
+    <button class="shortcut" data-act="edit"><span class="sc-ic">${ICON.pen}</span><span><span class="sc-t">Edit title or author</span><span class="sc-d">${esc(b.author || "No author")}</span></span></button>
+    <button class="shortcut" data-act="cover"><span class="sc-ic">${ICON.image}</span><span><span class="sc-t">Change cover</span><span class="sc-d">Pick a picture from your device</span></span></button>
+    ${b.progress ? `<button class="shortcut" data-act="reset"><span class="sc-ic">${ICON.reset}</span><span><span class="sc-t">Remove reading progress</span><span class="sc-d">Start again from the beginning</span></span></button>` : ""}
     <button class="shortcut" data-act="finish"><span class="sc-ic">${ICON.check}</span><span><span class="sc-t">Mark as finished</span><span class="sc-d">${isFinished(b) ? "Already finished — this adds a reread" : "Add to your completions"}</span></span></button>
     <button class="shortcut" data-act="delete" style="color:var(--bad)"><span class="sc-ic" style="color:var(--bad)">✕</span><span><span class="sc-t">Remove from library</span><span class="sc-d">Deletes the EPUB and progress. Finished history is kept.</span></span></button>`;
   $("genericBody").onclick = async (e) => {
@@ -284,6 +289,15 @@ function bookMenu(id) {
     if (a === "open") openBook(id);
     if (a === "finish") openFinish({ mark: true, book: b });
     if (a === "portraits") openPortraits(b);
+    if (a === "edit") editBookInfo(b);
+    if (a === "cover") pickCover(b);
+    if (a === "reset") {
+      const ok = await confirmSheet({ title: "Remove reading progress?", text: `Your place in “${b.title}” (${pct(b)}%) is cleared and the book starts from the beginning. Your stats and finished history are kept.`, ok: "Remove progress" });
+      if (!ok) return;
+      closeSheets();
+      try { await store.deleteProgress(id); toast("Progress removed"); } catch (err) { toast("Couldn’t remove progress: " + err.message); }
+      renderLibrary();
+    }
     if (a === "delete") {
       if (!confirm(`Remove “${b.title}” from your library?`)) return;
       closeSheets();
@@ -292,6 +306,49 @@ function bookMenu(id) {
     }
   };
   openSheet("generic");
+}
+
+function editBookInfo(b) {
+  $("genericTitle").textContent = "Edit book";
+  $("genericBody").innerHTML = `<label class="field-label" for="biTitle">Title</label>
+    <input class="field" id="biTitle" maxlength="300" value="${esc(b.title)}">
+    <label class="field-label" for="biAuthor" style="margin-top:12px">Author</label>
+    <input class="field" id="biAuthor" maxlength="300" value="${esc(b.author || "")}">
+    <div class="ans-actions"><button class="btn btn-primary btn-block" id="biSave">Save</button></div>`;
+  $("genericBody").onclick = null;
+  openSheet("generic");
+  $("biSave").onclick = async () => {
+    const title = $("biTitle").value.trim(), author = $("biAuthor").value.trim();
+    if (!title) return toast("The title can’t be empty");
+    try { await store.updateBook(b.id, { title, author: author || null }); } catch (e) { return toast("Couldn’t save: " + e.message); }
+    closeSheets(); toast("Saved"); renderLibrary();
+  };
+}
+function pickCover(b) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    closeSheets();
+    try {
+      await store.updateBook(b.id, { cover: await coverThumb(f) });
+      toast("Cover updated"); renderLibrary();
+    } catch (e) { toast("Couldn’t use that picture: " + e.message); }
+  };
+  inp.click();
+}
+// Same size as the covers made on import: 240 px wide JPEG, cropped to 2:3.
+async function coverThumb(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const W = 240, H = 360, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const w = img.naturalWidth * s, h = img.naturalHeight * s;
+    c.getContext("2d").drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    return c.toDataURL("image/jpeg", 0.8);
+  } finally { URL.revokeObjectURL(url); }
 }
 
 /* ---------------- import ---------------- */
@@ -672,6 +729,8 @@ document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => {
 const DEFAULT_GOALS = { "month:books": 2, "month:pages": 1000, "year:books": 24, "year:pages": 9000 };
 document.querySelectorAll("#statsSeg button").forEach((b) => (b.onclick = () => {
   S.period = b.dataset.period;
+  const now = new Date();
+  if (S.period === "month" && (S.py > now.getFullYear() || (S.py === now.getFullYear() && S.pm > now.getMonth()))) { S.py = now.getFullYear(); S.pm = now.getMonth(); }
   document.querySelectorAll("#statsSeg button").forEach((x) => x.classList.toggle("on", x === b));
   renderStats();
 }));
@@ -690,11 +749,15 @@ async function renderStats() {
   const isMonth = S.period === "month";
   const now = new Date();
   $("pLabel").textContent = isMonth ? `${MONTHS[S.pm]} ${S.py}` : `${S.py}`;
-  $("nextP").disabled = isMonth ? (S.py > now.getFullYear() || (S.py === now.getFullYear() && S.pm >= now.getMonth())) : S.py >= now.getFullYear();
+  // years can look one ahead, to set next year's goals
+  $("nextP").disabled = isMonth ? (S.py > now.getFullYear() || (S.py === now.getFullYear() && S.pm >= now.getMonth())) : S.py > now.getFullYear();
+  const isFuture = !isMonth && S.py > now.getFullYear();
   const [finished, sessions, goalsRows, books] = await Promise.all([store.listFinished(), store.listSessions(), store.getGoals(), store.listBooks()]);
   S.finished = finished; S.books = books;
-  const goals = { ...DEFAULT_GOALS };
-  for (const g of goalsRows) goals[`${g.period}:${g.metric}`] = g.target;
+  // a goal for this exact year wins over the general one (year 0), which wins over the defaults
+  const goalYear = isMonth ? 0 : S.py;
+  const goalRows = new Map(goalsRows.map((g) => [`${g.period}:${g.metric}:${g.year || 0}`, g.target]));
+  const goalFor = (metric) => goalRows.get(`${S.period}:${metric}:${goalYear}`) ?? goalRows.get(`${S.period}:${metric}:0`) ?? DEFAULT_GOALS[`${S.period}:${metric}`];
   const list = finished.filter((f) => inPeriod(f.finished_on)).sort((a, b) => b.finished_on.localeCompare(a.finished_on));
   const pages = Math.round(sessions.filter((s) => inPeriod(s.started_at)).reduce((n, s) => n + (s.chars_read || 0), 0) / CHARS_PER_PAGE);
   const data = { books: list.length, pages };
@@ -706,18 +769,18 @@ async function renderStats() {
     else { const start = new Date(S.py, 0, 1); elapsed = (now - start) / (new Date(S.py + 1, 0, 1) - start); }
   }
   const goalItem = (title, metric, done, unit) => {
-    const goal = goals[`${S.period}:${metric}`];
+    const goal = goalFor(metric);
     const reached = done >= goal, rem = Math.max(0, goal - done);
     const behind = !reached && done < goal * elapsed;
     const p = Math.min(1, goal ? done / goal : 0), r = 24, c = 2 * Math.PI * r;
     const u = rem === 1 ? unit.replace(/s$/, "") : unit;
-    const label = reached ? "Goal reached" : isNow ? `${rem.toLocaleString()} ${u} to go — ${behind ? "behind pace" : "on pace"}` : `${rem.toLocaleString()} ${u} short`;
+    const label = isFuture ? `Starts 1 January ${S.py}` : reached ? "Goal reached" : isNow ? `${rem.toLocaleString()} ${u} to go — ${behind ? "behind pace" : "on pace"}` : `${rem.toLocaleString()} ${u} short`;
     return `<div class="goal-item"><div class="goal-ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="6"/>
       <circle cx="28" cy="28" r="${r}" fill="none" stroke="${reached ? "var(--good)" : "var(--accent)"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}"/></svg>
       <div class="gv"><b>${Math.round(p * 100)}%</b></div></div>
       <div class="goal-meta"><div class="gt">${title}<button class="edit" data-goal="${metric}">Edit</button></div>
         <div class="gsub">${done.toLocaleString()} of ${goal.toLocaleString()} ${unit}${metric === "pages" ? " (estimated)" : ""}</div>
-        <span class="gstatus ${reached || !behind ? "ok" : "beh"}">${reached ? ICON.check : behind ? ICON.info : ICON.check}${label}</span></div></div>`;
+        <span class="gstatus ${isFuture || reached || !behind ? "ok" : "beh"}">${isFuture ? ICON.info : reached ? ICON.check : behind ? ICON.info : ICON.check}${label}</span></div></div>`;
   };
   const goalHtml = `<div class="goal-card"><div class="goal-card-head">${isMonth ? MONTHS[S.pm] + " goals" : S.py + " reading goals"}</div>
     ${goalItem("Books", "books", data.books, "books")}${goalItem("Pages", "pages", data.pages, "pages")}</div>`;
@@ -725,8 +788,9 @@ async function renderStats() {
   const c = $("statsContent");
   if (!list.length) {
     c.innerHTML = goalHtml + `<div class="stats-empty"><div class="se-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z"/></svg></div>
-      <h3>No books finished ${isMonth ? "this month" : "this year"}</h3>
-      <p>You read about ${pages.toLocaleString()} estimated pages${pages ? " here" : ""}. Reading still counts even when a book isn’t done.</p></div>` + markBtn;
+      ${isFuture ? `<h3>${S.py} hasn’t started yet</h3>
+      <p>Set your goals for ${S.py} above with Edit. They only apply to ${S.py}; this year’s goals stay as they are.</p></div>` : `<h3>No books finished ${isMonth ? "this month" : "in " + S.py}</h3>
+      <p>You read about ${pages.toLocaleString()} estimated pages${pages ? " here" : ""}. Reading still counts even when a book isn’t done.</p></div>`}` + (isFuture ? "" : markBtn);
   } else {
     const bookById = new Map(books.map((b) => [b.id, b]));
     c.innerHTML = goalHtml + `<div class="stat-grid">
@@ -744,13 +808,13 @@ async function renderStats() {
           <span class="fgo">${ICON.chev}</span></button>`;
       }).join("")}` + markBtn;
   }
-  $("markFin").onclick = () => openFinish({ mark: true, book: R.book || books.find((b) => b.progress && !isFinished(b)) || books[0] || null });
+  if ($("markFin")) $("markFin").onclick = () => openFinish({ mark: true, book: R.book || books.find((b) => b.progress && !isFinished(b)) || books[0] || null });
   c.querySelectorAll("[data-fin]").forEach((el) => (el.onclick = () => openFinish({ rec: finished.find((f) => f.id === el.dataset.fin) })));
-  c.querySelectorAll("[data-goal]").forEach((el) => (el.onclick = () => editGoal(el.dataset.goal, goals[`${S.period}:${el.dataset.goal}`])));
+  c.querySelectorAll("[data-goal]").forEach((el) => (el.onclick = () => editGoal(el.dataset.goal, goalFor(el.dataset.goal), goalYear)));
 }
-function editGoal(metric, current) {
-  $("genericTitle").textContent = `${S.period === "month" ? "Monthly" : "Yearly"} ${metric} goal`;
-  $("genericBody").innerHTML = `<label class="field-label">Target ${metric}${metric === "pages" ? " (estimated pages)" : ""} per ${S.period}</label>
+function editGoal(metric, current, year) {
+  $("genericTitle").textContent = year ? `${year} ${metric} goal` : `Monthly ${metric} goal`;
+  $("genericBody").innerHTML = `<label class="field-label">Target ${metric}${metric === "pages" ? " (estimated pages)" : ""} ${year ? "in " + year : "per month"}</label>
     <input class="field" id="goalIn" type="number" inputmode="numeric" min="1" value="${current}">
     <div class="ans-actions"><button class="btn btn-primary btn-block" id="goalSave">Save goal</button></div>`;
   $("genericBody").onclick = null;
@@ -758,7 +822,7 @@ function editGoal(metric, current) {
   $("goalSave").onclick = async () => {
     const v = parseInt($("goalIn").value, 10);
     if (!(v > 0)) return toast("Enter a number above 0");
-    await store.setGoal(S.period, metric, v);
+    await store.setGoal(S.period, metric, v, year);
     closeSheets(); renderStats();
   };
 }

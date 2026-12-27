@@ -64,6 +64,7 @@ export function createRemote(url, anonKey) {
     },
 
     async getProgress(id) { return must(await sb.from("reading_progress").select("*").eq("book_id", id).maybeSingle()); },
+    async deleteProgress(id) { must(await sb.from("reading_progress").delete().eq("book_id", id)); },
     async setProgress(id, p) {
       must(await sb.from("reading_progress").upsert({ book_id: id, ...p, updated_at: new Date().toISOString() }));
     },
@@ -82,7 +83,7 @@ export function createRemote(url, anonKey) {
     async listSessions() { return must(await sb.from("reading_sessions").select("*")); },
 
     async getGoals() { return must(await sb.from("goals").select("*")); },
-    async setGoal(period, metric, target) { must(await sb.from("goals").upsert({ period, metric, target })); },
+    async setGoal(period, metric, target, year = 0) { must(await sb.from("goals").upsert({ period, metric, target, year }, { onConflict: "owner,period,metric,year" })); },
 
     async addVocab(rec) { return must(await sb.from("vocab").insert(rec).select().single()); },
     async listVocab() { return must(await sb.from("vocab").select("*")); },

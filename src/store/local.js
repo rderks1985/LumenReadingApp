@@ -53,6 +53,7 @@ export const local = {
   },
 
   async getProgress(id) { return idb.get("reading_progress", id); },
+  async deleteProgress(id) { return idb.del("reading_progress", id); },
   async setProgress(id, p) { return idb.put("reading_progress", { book_id: id, ...p, updated_at: new Date().toISOString() }); },
 
   async addBookmark(book_id, location, note) { return idb.put("bookmarks", { id: uuid(), book_id, location, note, created_at: new Date().toISOString() }); },
@@ -69,7 +70,8 @@ export const local = {
   async listSessions() { return idb.all("reading_sessions"); },
 
   async getGoals() { return idb.all("goals"); },
-  async setGoal(period, metric, target) { return idb.put("goals", { key: `${period}:${metric}`, period, metric, target }); },
+  // year 0 = the default for any year; a real year overrides it for that year
+  async setGoal(period, metric, target, year = 0) { return idb.put("goals", { key: `${period}:${metric}:${year}`, period, metric, target, year }); },
 
   async addVocab(rec) { return idb.put("vocab", { id: uuid(), lang_from: "en", lang_to: "nl", created_at: new Date().toISOString(), ...rec }); },
   async listVocab() { return idb.all("vocab"); },

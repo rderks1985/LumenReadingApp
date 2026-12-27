@@ -9,7 +9,7 @@ const STORES = {
   bookmarks: "id",
   finished_books: "id",
   reading_sessions: "id",
-  goals: "key",         // `${period}:${metric}`
+  goals: "key",         // `${period}:${metric}:${year}` (year 0 = any year)
   vocab: "id",
   tbr_items: "id",      // to-read list entries
   portraits: "id",      // AI character portraits (image kept as a data URL)
