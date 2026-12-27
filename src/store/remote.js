@@ -27,32 +27,48 @@ export function createRemote(url, anonKey) {
     async signOut() { await sb.auth.signOut(); },
 
     async listBooks() {
-      const books = must(await sb.from("books").select("id,title,author,cover,status,total_locations,total_chars,chapters,file_hash,added_at"));
+      // no chapters here: the full table of contents is only loaded when a book is opened
+      const books = must(await sb.from("books").select("id,title,author,cover,status,total_locations,total_chars,file_hash,added_at").eq("status", "ready"));
       const prog = must(await sb.from("reading_progress").select("*"));
       const pm = new Map(prog.map((p) => [p.book_id, p]));
       return books.map((b) => ({ ...b, progress: pm.get(b.id) || null }))
         .sort((a, b) => (b.progress?.updated_at || b.added_at).localeCompare(a.progress?.updated_at || a.added_at));
     },
     async getBook(id) { return must(await sb.from("books").select("*").eq("id", id).single()); },
-    async findByHash(hash) { return must(await sb.from("books").select("id,title").eq("file_hash", hash).maybeSingle()); },
+    async findByHash(hash) { return must(await sb.from("books").select("id,title").eq("file_hash", hash).eq("status", "ready").maybeSingle()); },
 
     async addBook(meta, file, sections) {
       const owner = await uid();
+      // an earlier import of this file that failed halfway: clear it first
+      const stale = must(await sb.from("books").select("id,epub_path").eq("file_hash", meta.file_hash).neq("status", "ready"));
+      for (const s of stale) await this._purge(s);
       const book = must(await sb.from("books").insert({ ...meta, status: "uploading" }).select("*").single());
       const path = `${owner}/${book.id}.epub`;
-      must(await sb.storage.from("epubs").upload(path, file, { contentType: "application/epub+zip", upsert: true }));
-      await sb.from("books").update({ status: "processing", epub_path: path }).eq("id", book.id);
-      // insert text in batches so one huge request doesn't fail
-      for (let i = 0; i < sections.length; i += 20) {
-        must(await sb.from("book_text").insert(sections.slice(i, i + 20).map((s) => ({ book_id: book.id, ...s }))));
+      try {
+        must(await sb.storage.from("epubs").upload(path, file, { contentType: "application/epub+zip", upsert: true }));
+        must(await sb.from("books").update({ status: "processing", epub_path: path }).eq("id", book.id));
+        // insert text in batches so one huge request doesn't fail
+        for (let i = 0; i < sections.length; i += 20) {
+          must(await sb.from("book_text").insert(sections.slice(i, i + 20).map((s) => ({ book_id: book.id, ...s }))));
+        }
+        return must(await sb.from("books").update({ status: "ready" }).eq("id", book.id).select("*").single());
+      } catch (e) {
+        await this._purge({ id: book.id, epub_path: path }).catch(() => {}); // leave nothing half-saved
+        throw e;
       }
-      return must(await sb.from("books").update({ status: "ready" }).eq("id", book.id).select("*").single());
     },
     async updateBook(id, patch) { must(await sb.from("books").update(patch).eq("id", id)); },
     async deleteBook(id) {
-      const b = await this.getBook(id);
-      if (b?.epub_path) await sb.storage.from("epubs").remove([b.epub_path]);
-      must(await sb.from("books").delete().eq("id", id));
+      const b = must(await sb.from("books").select("id,epub_path").eq("id", id).maybeSingle());
+      if (b) await this._purge(b);
+    },
+    // Remove a book with its files: the EPUB and any portrait images. Rows that
+    // belong to it (text, progress, portraits…) go with it via "on delete cascade".
+    async _purge(b) {
+      const pics = must(await sb.from("portraits").select("image_path").eq("book_id", b.id)).map((p) => p.image_path).filter(Boolean);
+      if (pics.length) must(await sb.storage.from("portraits").remove(pics));
+      if (b.epub_path) must(await sb.storage.from("epubs").remove([b.epub_path]));
+      must(await sb.from("books").delete().eq("id", b.id));
     },
     async getEpub(id) {
       const b = await this.getBook(id);
@@ -80,7 +96,12 @@ export function createRemote(url, anonKey) {
 
     async startSession(book_id) { return must(await sb.from("reading_sessions").insert({ book_id }).select().single()); },
     async updateSession(id, patch) { must(await sb.from("reading_sessions").update(patch).eq("id", id)); },
-    async listSessions() { return must(await sb.from("reading_sessions").select("*")); },
+    async listSessions(from, to) {
+      let q = sb.from("reading_sessions").select("started_at,chars_read");
+      if (from) q = q.gte("started_at", from);
+      if (to) q = q.lt("started_at", to);
+      return must(await q);
+    },
 
     async getGoals() { return must(await sb.from("goals").select("*")); },
     async setGoal(period, metric, target, year = 0) { must(await sb.from("goals").upsert({ period, metric, target, year }, { onConflict: "owner,period,metric,year" })); },

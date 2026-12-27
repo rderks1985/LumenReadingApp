@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 import { answerQuestion, cutToPrefix } from "./supabase/functions/_shared/answer.js";
 import { describeFromBook, drawPortrait, cleanDescription, gatherMentions } from "./supabase/functions/_shared/portrait.js";
@@ -111,7 +112,20 @@ function mockAnswer(sections = [], cutoff = {}, selection) {
   };
 }
 
-export default defineConfig(({ mode }) => {
+// Every build gets its own service-worker cache name, so a new deploy
+// replaces the old cached app instead of piling up next to it.
+function versionedServiceWorker() {
+  return {
+    name: "lumen-sw-version",
+    apply: "build",
+    generateBundle() {
+      const src = fs.readFileSync("public/sw.js", "utf8").replace("lumen-shell-dev", `lumen-shell-${Date.now().toString(36)}`);
+      this.emitFile({ type: "asset", fileName: "sw.js", source: src });
+    },
+  };
+}
+
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
   // Only these two Supabase values are built into the app (both are public by
   // design; access is protected by row-level security). They are read from
@@ -120,8 +134,14 @@ export default defineConfig(({ mode }) => {
   // as a service key, can reach the browser this way.
   const supaUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL || "";
   const supaKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || "";
+  // A production build without the Supabase settings would quietly become a
+  // browser-only app (empty library, no sync), so stop the build instead.
+  // LUMEN_ALLOW_LOCAL=1 (or VITE_LUMEN_LOCAL=1) builds the local version on purpose.
+  if (command === "build" && (!supaUrl || !supaKey) && env.LUMEN_ALLOW_LOCAL !== "1" && env.VITE_LUMEN_LOCAL !== "1") {
+    throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be set for a production build (in Vercel: Settings → Environment Variables). Set LUMEN_ALLOW_LOCAL=1 to build the browser-only version on purpose.");
+  }
   return {
-    plugins: [localAsk(env)],
+    plugins: [localAsk(env), versionedServiceWorker()],
     define: {
       __SUPABASE_URL__: JSON.stringify(supaUrl),
       __SUPABASE_ANON_KEY__: JSON.stringify(supaKey),

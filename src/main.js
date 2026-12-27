@@ -37,10 +37,31 @@ const ICON = {
 };
 const GRADS = ["#5b3a52,#2e1f2e","#2f4a44,#16241f","#6a5330,#2e2414","#394a68,#1d2436","#4a4a52,#232329","#5a4a30,#2c2414","#3a4668,#232a44","#4f3a2e,#241a14"];
 const gradFor = (t) => { let h = 0; for (const c of t || "") h = (h * 31 + c.charCodeAt(0)) | 0; return `linear-gradient(150deg,${GRADS[Math.abs(h) % GRADS.length]})`; };
-const coverStyle = (b) => b?.cover ? `background-image:url('${b.cover}')` : `background:${gradFor(b?.title)}`;
+// Only real image addresses may go into a style attribute: a crafted value
+// (e.g. from an imported Goodreads file) could otherwise break out of it.
+const safeImg = (u) => (typeof u === "string" && /^(https:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)[^'"()\\\s<>]*$/i.test(u) ? u : null);
+const coverStyle = (b) => safeImg(b?.cover) ? `background-image:url('${safeImg(b.cover)}')` : `background:${gradFor(b?.title)}`;
 
 let toastT;
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2200); }
+// Any save or load that fails without its own error handling still tells you.
+window.addEventListener("unhandledrejection", (e) => {
+  const msg = e.reason?.message || String(e.reason || "");
+  console.error(e.reason);
+  toast(/fetch|network|Failed to/i.test(msg) ? "No connection — that didn’t save. Please try again." : "Something went wrong: " + msg);
+});
+let updateReady = false;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("action"); t.onclick = null; t.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { t.classList.remove("show"); if (updateReady) setTimeout(showUpdateNotice, 400); }, 2200);
+}
+function showUpdateNotice() {
+  const t = $("toast");
+  t.textContent = "A new version of Lumen is ready — tap here to update";
+  t.classList.add("show", "action");
+  clearTimeout(toastT);
+  t.onclick = () => { flushProgress(); R.flushSession?.(true); location.reload(); };
+}
 
 /* ============================================================ sheets */
 function scrim(on) { $("scrim").classList.toggle("show", on); }
@@ -106,7 +127,7 @@ function go(screen) {
   applyAppTheme();
   document.querySelectorAll(".view:not(.overlay)").forEach((v) => v.classList.toggle("active", v.id === "v-" + screen));
   if (screen === "library") renderLibrary();
-  if (screen === "stats") renderStats();
+  if (screen === "stats") renderStats().catch((e) => { $("statsContent").innerHTML = `<div class="stats-empty"><h3>Couldn’t load your stats</h3><p>${esc(e.message)}</p></div>`; });
   if (screen === "tbr") renderTbr();
 }
 
@@ -299,7 +320,7 @@ function bookMenu(id) {
       renderLibrary();
     }
     if (a === "delete") {
-      if (!confirm(`Remove “${b.title}” from your library?`)) return;
+      if (!(await confirmSheet({ title: "Remove from library?", text: `“${b.title}” and your place in it are deleted from this app. Your finished history and stats are kept.`, ok: "Remove book" }))) return;
       closeSheets();
       await store.deleteBook(id);
       toast("Removed"); renderLibrary();
@@ -416,12 +437,20 @@ async function openBook(id) {
   }
 }
 function closeReader() {
+  flushProgress();
   R.flushSession?.(true);
   R.reader?.destroy();
   R.reader = null; R.book = null; R.session = null; R.desc = null;
   $("readerLoading").innerHTML = '<span style="display:flex;gap:10px;align-items:center"><span class="orb"></span>Opening book…</span>';
 }
-let saveT, sessT;
+let saveT, sessT, pendingSave = null;
+// Your place is saved shortly after each page turn; leaving the book or the
+// app before that timer fires saves it right away instead of losing it.
+function flushProgress() {
+  clearTimeout(saveT);
+  const p = pendingSave; pendingSave = null;
+  if (p) store.setProgress(p.id, p.data).catch((e) => console.warn("progress save failed:", e.message));
+}
 function onRelocated(d, visiting) {
   updateFooter(d);
   if (visiting) return; // a citation visit never moves your place or adds to stats
@@ -429,7 +458,8 @@ function onRelocated(d, visiting) {
   R.placeCfi = d.cfi;
   R.cutoff = R.reader.cutoff();
   clearTimeout(saveT);
-  saveT = setTimeout(() => store.setProgress(R.book.id, { location: d.cfi, percent: +d.percent.toFixed(4), chapter: d.chapter }).catch((e) => console.warn("progress save failed:", e.message)), 400);
+  pendingSave = { id: R.book.id, data: { location: d.cfi, percent: +d.percent.toFixed(4), chapter: d.chapter } };
+  saveT = setTimeout(flushProgress, 400);
   if (R.session && d.abs > R.maxAbs) {
     if (R.maxAbs > 0) { R.session.chars_read += d.abs - R.maxAbs; R.session.locations_read += 1; R.sessionDirty = true; }
     R.maxAbs = d.abs;
@@ -442,7 +472,9 @@ R.flushSession = (end) => {
   R.sessionDirty = false;
   store.updateSession(R.session.id, { chars_read: R.session.chars_read, locations_read: R.session.locations_read, ended_at: new Date().toISOString() }).catch(() => {});
 };
-window.addEventListener("pagehide", () => R.flushSession?.(true));
+window.addEventListener("pagehide", () => { flushProgress(); R.flushSession?.(true); });
+// on Android an app is often swiped away without "pagehide"; hiding comes first
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushProgress(); });
 
 function updateFooter(d) {
   const p = Math.round(d.percent * 100);
@@ -745,6 +777,13 @@ const inPeriod = (dateStr) => {
   const d = new Date(dateStr.length === 10 ? dateStr + "T12:00:00" : dateStr);
   return d.getFullYear() === S.py && (S.period === "year" || d.getMonth() === S.pm);
 };
+// the shown month or year as an ISO range (a day of margin for time zones)
+function periodRange() {
+  const isMonth = S.period === "month";
+  const a = new Date(S.py, isMonth ? S.pm : 0, 1), b = new Date(S.py, isMonth ? S.pm + 1 : 12, 1);
+  a.setDate(a.getDate() - 1); b.setDate(b.getDate() + 1);
+  return [a.toISOString(), b.toISOString()];
+}
 async function renderStats() {
   const isMonth = S.period === "month";
   const now = new Date();
@@ -752,7 +791,7 @@ async function renderStats() {
   // years can look one ahead, to set next year's goals
   $("nextP").disabled = isMonth ? (S.py > now.getFullYear() || (S.py === now.getFullYear() && S.pm >= now.getMonth())) : S.py > now.getFullYear();
   const isFuture = !isMonth && S.py > now.getFullYear();
-  const [finished, sessions, goalsRows, books] = await Promise.all([store.listFinished(), store.listSessions(), store.getGoals(), store.listBooks()]);
+  const [finished, sessions, goalsRows, books] = await Promise.all([store.listFinished(), store.listSessions(...periodRange()), store.getGoals(), store.listBooks()]);
   S.finished = finished; S.books = books;
   // a goal for this exact year wins over the general one (year 0), which wins over the defaults
   const goalYear = isMonth ? 0 : S.py;
@@ -825,6 +864,22 @@ function editGoal(metric, current, year) {
     await store.setGoal(S.period, metric, v, year);
     closeSheets(); renderStats();
   };
+}
+
+/* ---------------- app updates ---------------- */
+// A new deploy installs a new service worker; when it takes over, offer a
+// reload instead of running old code until the app is fully restarted.
+function registerServiceWorker() {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("/sw.js").then((reg) => {
+    // an installed app can stay open for days: look for updates when it comes back
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) return; // first install, nothing to update
+    updateReady = true;
+    showUpdateNotice();
+  });
 }
 
 /* ---------------- star ratings (quarter-star) ---------------- */
@@ -1070,7 +1125,7 @@ function tbrRow(i) {
     : i.lib ? `<span class="tbr-tag acc">In your library</span>` : "";
   return `<div class="tbr-row${i.crossed ? " done" : ""}">
     <button class="tbr-check" data-tcheck="${i.id}" aria-label="${i.crossed ? "Mark as not read" : "Cross off"} ${esc(i.title)}">${i.crossed ? ICON.check : ""}</button>
-    <div class="tbr-cover" style="${i.cover ? `background-image:url('${i.cover}')` : `background:${gradFor(i.title)}`}"></div>
+    <div class="tbr-cover" style="${coverStyle(i)}"></div>
     <button class="tbr-main" data-tmenu="${i.id}">
       <div class="tbr-t">${esc(i.title)}</div>
       <div class="tbr-s">${esc([i.author, i.series].filter(Boolean).join(" · "))}</div>
@@ -1115,7 +1170,7 @@ function tbrMenu(id) {
     if (a === "gr") window.open(goodreadsBookUrl(it), "_blank", "noopener");
     if (a === "open") openBook(lib.id);
     if (a === "remove") {
-      if (!confirm(`Remove “${it.title}” from this list?`)) return;
+      if (!(await confirmSheet({ title: "Remove from list?", text: `“${it.title}” is removed from this to-read list.`, ok: "Remove" }))) return;
       await store.deleteTbr(id); closeSheets(); toast("Removed"); renderTbr();
     }
   };
@@ -1164,6 +1219,6 @@ async function boot() {
   };
   if (sessionStorage.getItem("lumen.unlocked") && localStorage.getItem(LOCK_KEY)) start();
   else { showLock(start); }
-  if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && import.meta.env.PROD) registerServiceWorker();
 }
 boot();

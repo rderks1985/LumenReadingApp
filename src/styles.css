@@ -482,3 +482,5 @@ input,select{font-family:inherit}
 #sheet-portrait .sheet-head h3{flex:1;margin-left:6px}
 .p-err{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-md);margin:12px 0;font-size:13px;line-height:1.5;color:var(--ink-soft);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .p-err svg{width:18px;height:18px;flex:0 0 auto;color:var(--bad);margin-top:1px}
+
+.toast.action{pointer-events:auto;cursor:pointer}

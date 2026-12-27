@@ -40,6 +40,8 @@ export const local = {
   async deleteBook(id) {
     const secs = await idb.byIndex("book_text", "book_id", id);
     for (const s of secs) await idb.del("book_text", s.key);
+    for (const m of (await idb.all("bookmarks")).filter((x) => x.book_id === id)) await idb.del("bookmarks", m.id);
+    for (const p of (await idb.all("portraits")).filter((x) => x.book_id === id)) await idb.del("portraits", p.id);
     await idb.del("files", id);
     await idb.del("reading_progress", id);
     await idb.del("books", id);
@@ -67,7 +69,8 @@ export const local = {
 
   async startSession(book_id) { return idb.put("reading_sessions", { id: uuid(), book_id, started_at: new Date().toISOString(), ended_at: null, locations_read: 0, chars_read: 0 }); },
   async updateSession(id, patch) { const r = await idb.get("reading_sessions", id); if (r) await idb.put("reading_sessions", { ...r, ...patch }); },
-  async listSessions() { return idb.all("reading_sessions"); },
+  // optional [from, to) ISO range, so stats only load the period they show
+  async listSessions(from, to) { return (await idb.all("reading_sessions")).filter((s) => (!from || s.started_at >= from) && (!to || s.started_at < to)); },
 
   async getGoals() { return idb.all("goals"); },
   // year 0 = the default for any year; a real year overrides it for that year
