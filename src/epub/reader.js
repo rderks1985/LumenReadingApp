@@ -15,7 +15,9 @@ export const FONTS = {
   sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   book: "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
 };
-export const SIZES = [85, 95, 105, 115, 128, 142]; // percent
+export const SIZES = [85, 95, 105, 115, 128, 142]; // old 6-step sizes (percent), kept to read old settings
+export const FONT = { min: 80, max: 170, step: 5, def: 105 };      // text size in percent
+export const LINE = { min: 1.2, max: 2.2, step: 0.1, def: 1.6 };   // line spacing
 
 export class Reader {
   constructor(el, record, cb) {
@@ -42,7 +44,6 @@ export class Reader {
         "body *": { color: "inherit !important", "background-color": "transparent !important" },
         "a, a *": { color: `${t.link} !important` },
         "::selection": { background: t.sel },
-        p: { "line-height": "1.6 !important" },
         img: { "max-width": "100% !important", "max-height": "95vh !important", "object-fit": "contain" },
         "svg, table, pre": { "max-width": "100% !important" },
         pre: { "white-space": "pre-wrap !important" },
@@ -81,17 +82,20 @@ export class Reader {
     try { this.book?.destroy(); } catch {}
   }
 
-  applyPrefs({ theme = "light", font = "serif", size = 2, justify = false } = {}) {
+  applyPrefs({ theme = "light", font = "serif", fontPct = FONT.def, lineHeight = LINE.def, justify = false } = {}) {
     if (!this.rendition) return;
     const justifyChanged = this.justify !== undefined && this.justify !== justify;
+    const lineChanged = this.lineHeight !== undefined && this.lineHeight !== lineHeight;
     this.justify = justify;
-    if (justifyChanged) {
-      for (const c of this.rendition.getContents()) applyJustify(c.document, justify);
-      if (this.loc) this.display(this.loc.start.cfi); // re-paginate, keep the place
+    this.lineHeight = lineHeight;
+    for (const c of this.rendition.getContents()) {
+      if (justifyChanged) applyJustify(c.document, justify);
+      if (lineChanged) applyLineHeight(c.document, lineHeight);
     }
+    if ((justifyChanged || lineChanged) && this.loc) this.display(this.loc.start.cfi); // re-paginate, keep the place
     this.rendition.themes.select(theme);
     this.rendition.themes.font(FONTS[font] || FONTS.serif);
-    this.rendition.themes.fontSize(SIZES[size] + "%");
+    this.rendition.themes.fontSize(fontPct + "%");
     this.theme = theme;
   }
 
@@ -208,6 +212,7 @@ export class Reader {
   _wire(contents) {
     const doc = contents.document;
     try { normalizeLayout(doc, { justify: !!this.justify }); } catch (e) { console.warn("[lumen] layout normalize failed", e); }
+    applyLineHeight(doc, this.lineHeight || LINE.def);
     gestures(doc, {
       selecting: () => { const sel = contents.window.getSelection(); return sel && !sel.isCollapsed; },
       swipe: (dir) => this._swipe(dir),
@@ -281,6 +286,14 @@ export class Reader {
 }
 
 const HOLD_MS = 300;
+
+// Line spacing for the whole book text, set through our own style element so
+// it can change without reloading the book (wins over the book's own CSS).
+function applyLineHeight(doc, lh) {
+  let s = doc.getElementById("lumen-line");
+  if (!s) { s = doc.createElement("style"); s.id = "lumen-line"; (doc.head || doc.documentElement).appendChild(s); }
+  s.textContent = `html body, html body p, html body div, html body li, html body blockquote, html body span { line-height: ${lh} !important; }`;
+}
 
 // Shared touch/mouse gesture reader: horizontal swipe, vertical swipe, tap or
 // short hold. Android follows every touch with emulated mouse events; those

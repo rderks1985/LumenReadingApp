@@ -199,10 +199,13 @@ input,select{font-family:inherit}
   background:color-mix(in srgb,var(--page) 85%,transparent);backdrop-filter:blur(14px) saturate(1.3);border-top:1px solid var(--line);
   padding:12px 16px 12px;transform:translateY(calc(100% + 80px));transition:transform .32s var(--ease)}
 .reader-bottom.show{transform:none}
-.rb-progress{display:flex;align-items:center;gap:11px;margin-bottom:11px}
+.rb-progress{display:flex;align-items:center;gap:11px;margin-bottom:6px}
+.rb-meta{display:flex;justify-content:space-between;gap:10px;margin-bottom:11px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rb-meta #rbPage{color:var(--ink-soft);font-weight:600}
+.sizes button[data-wpm]{font-size:22px;font-family:inherit}
 .rb-progress .bar{flex:1;height:5px;border-radius:3px;background:var(--surface-2);overflow:hidden}
 .rb-progress .bar>i{display:block;height:100%;background:var(--accent);border-radius:3px}
-.rb-progress .pct{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:66px;text-align:right}
+.rb-progress .pct{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
 .rb-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .rb-icon{flex:0 0 auto;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;color:var(--ink-soft);background:transparent}
 .rb-icon:hover{background:var(--surface-2)}

@@ -118,6 +118,7 @@
         <div class="bar"><i id="rbBar"></i></div>
         <span class="pct" id="rbPct"></span>
       </div>
+      <div class="rb-meta"><span id="rbPage" title="Estimated pages for the whole book"></span><span id="rbLeft"></span></div>
       <div class="rb-row">
         <button class="rb-icon" aria-label="Chapters" data-sheet="chapters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
         <button class="rb-icon" aria-label="Appearance" data-sheet="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 011-1h2M4 17v2a1 1 0 001 1h2M20 7V5a1 1 0 00-1-1h-2M20 17v2a1 1 0 01-1 1h-2M7 8v8M12 7v10M17 10v4"/></svg></button>
@@ -192,7 +193,16 @@
           <button data-apptheme="system"><span class="sw sw-sys"></span>Auto</button>
         </div>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin:0;line-height:1.5">For the library, to-read list and stats. The reader keeps its own theme (Aa in the reader). Auto follows your phone’s dark mode.</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 22px;line-height:1.5">For the library, to-read list and stats. The reader keeps its own theme (Aa in the reader). Auto follows your phone’s dark mode.</p>
+      <div class="setting-row">
+        <label>Reading speed <span class="bright-val" id="wpmVal"></span></label>
+        <div class="sizes">
+          <button data-wpm="-1" aria-label="Slower">−</button>
+          <div class="track"><i id="wpmKnob"></i></div>
+          <button data-wpm="1" aria-label="Faster">+</button>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:0;line-height:1.5">Used for “time left” in the reader. Most people read 200–300 words per minute; raise it if the estimate feels too long.</p>
     </div>
   </div>
 
@@ -223,11 +233,19 @@
         </div>
       </div>
       <div class="setting-row">
-        <label>Text size</label>
+        <label>Text size <span class="bright-val" id="sizeVal"></span></label>
         <div class="sizes">
-          <button class="sm" data-size="-1">A</button>
+          <button class="sm" data-size="-1" aria-label="Smaller text">A</button>
           <div class="track"><i id="sizeKnob"></i></div>
-          <button class="lg" data-size="1">A</button>
+          <button class="lg" data-size="1" aria-label="Larger text">A</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label>Line spacing <span class="bright-val" id="lineVal"></span></label>
+        <div class="sizes">
+          <button data-line="-1" aria-label="Less line spacing"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9h14M5 12h14M5 15h14"/></svg></button>
+          <div class="track"><i id="lineKnob"></i></div>
+          <button data-line="1" aria-label="More line spacing"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5h14M5 12h14M5 19h14"/></svg></button>
         </div>
       </div>
       <div class="setting-row">

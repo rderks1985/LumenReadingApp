@@ -1,7 +1,7 @@
 import "./styles.css";
 import { store } from "./store/index.js";
 import { processEpub } from "./epub/importer.js";
-import { Reader, SIZES } from "./epub/reader.js";
+import { Reader, SIZES, FONT, LINE } from "./epub/reader.js";
 import { lookup } from "./dict.js";
 import { parseShelfFile, mergeImport, sameBook, goodreadsBookUrl } from "./tbr.js";
 
@@ -96,6 +96,10 @@ window.addEventListener("popstate", () => {
 /* ============================================================ state + prefs */
 const S = { screen: null, books: [], finished: [], filter: "all", query: "", sort: "recent", imports: [], period: "year", pm: new Date().getMonth(), py: new Date().getFullYear() };
 const prefs = Object.assign({ theme: "light", appTheme: "light", font: "serif", size: 2, justify: false, brightness: 100 }, JSON.parse(localStorage.getItem("lumen.prefs") || "{}"));
+// older versions stored the text size as one of 6 steps
+if (prefs.fontPct == null) prefs.fontPct = SIZES[prefs.size ?? 2] ?? FONT.def;
+if (prefs.lineHeight == null) prefs.lineHeight = LINE.def;
+if (prefs.wpm == null) prefs.wpm = 250;
 const savePrefs = () => localStorage.setItem("lumen.prefs", JSON.stringify(prefs));
 // Two themes: prefs.theme is the reader's page; prefs.appTheme is everything else
 // (library, to-read, stats, lock). "system" follows the phone's dark mode.
@@ -115,7 +119,18 @@ function setTheme(t) {
 function setAppTheme(t) {
   prefs.appTheme = t; savePrefs(); applyAppTheme(); syncAppSettings();
 }
+const WPM = { min: 100, max: 600, step: 10 };
+function syncReadingSpeed() {
+  $("wpmVal").textContent = prefs.wpm + " words/min";
+  $("wpmKnob").style.left = ((prefs.wpm - WPM.min) / (WPM.max - WPM.min)) * 100 + "%";
+}
+document.querySelectorAll("[data-wpm]").forEach((b) => (b.onclick = () => {
+  prefs.wpm = Math.max(WPM.min, Math.min(WPM.max, prefs.wpm + +b.dataset.wpm * WPM.step));
+  savePrefs(); syncReadingSpeed();
+  if (R.desc) updateFooter(R.desc);
+}));
 function syncAppSettings() {
+  syncReadingSpeed();
   document.querySelectorAll("#appThemeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.apptheme === prefs.appTheme));
 }
 document.querySelectorAll("#appThemeSeg button").forEach((b) => (b.onclick = () => setAppTheme(b.dataset.apptheme)));
@@ -482,9 +497,14 @@ function updateFooter(d) {
   // chapter name may shorten with "…"; the page count is always shown in full
   $("fchap").textContent = d.chapter || "";
   $("fpage").textContent = `Page ${d.page} of ${d.pages}`;
-  const leftChars = Math.max(0, (R.book?.total_chars || 0) * (1 - d.percent));
-  const mins = Math.round(leftChars / 5.5 / 250); // ~5.5 chars/word, 250 wpm
-  $("rbPct").textContent = `${p}% · ${mins >= 60 ? Math.round(mins / 60) + " h" : mins + " min"} left`;
+  const total = R.book?.total_chars || 0;
+  // whole-book pages are estimates (the same 1,800-character pages as the stats)
+  const pages = Math.max(1, Math.ceil(total / CHARS_PER_PAGE));
+  $("rbPct").textContent = p + "%";
+  $("rbPage").textContent = total ? `Page ${Math.min(pages, Math.floor(d.percent * pages) + 1).toLocaleString()} of ${pages.toLocaleString()} in book` : "";
+  // time left: characters left ÷ ~5.5 characters per word ÷ your reading speed
+  const mins = Math.round(Math.max(0, total * (1 - d.percent)) / 5.5 / (prefs.wpm || 250));
+  $("rbLeft").textContent = `${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : mins + " min"} left`;
   $("rtChap").textContent = d.chapter || "";
 }
 const trim = (s, n) => (s.length > n ? s.slice(0, n) + "…" : s);
@@ -736,7 +756,10 @@ async function renderChapters() {
 function syncAppearance() {
   document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.theme === prefs.theme));
   document.querySelectorAll("#fontOpts button").forEach((b) => b.classList.toggle("on", b.dataset.font === prefs.font));
-  $("sizeKnob").style.left = (prefs.size / (SIZES.length - 1)) * 100 + "%";
+  $("sizeKnob").style.left = ((prefs.fontPct - FONT.min) / (FONT.max - FONT.min)) * 100 + "%";
+  $("sizeVal").textContent = prefs.fontPct + "%";
+  $("lineKnob").style.left = ((prefs.lineHeight - LINE.min) / (LINE.max - LINE.min)) * 100 + "%";
+  $("lineVal").textContent = prefs.lineHeight.toFixed(1);
   document.querySelectorAll("#alignSeg button").forEach((b) => b.classList.toggle("on", (b.dataset.justify === "1") === !!prefs.justify));
   $("brightRange").value = prefs.brightness;
   applyBrightness();
@@ -754,7 +777,11 @@ document.querySelectorAll("#alignSeg button").forEach((b) => (b.onclick = () => 
 document.querySelectorAll("#themeSeg button").forEach((b) => (b.onclick = () => setTheme(b.dataset.theme)));
 document.querySelectorAll("#fontOpts button").forEach((b) => (b.onclick = () => { prefs.font = b.dataset.font; savePrefs(); R.reader?.applyPrefs(prefs); syncAppearance(); }));
 document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => {
-  prefs.size = Math.max(0, Math.min(SIZES.length - 1, prefs.size + +b.dataset.size)); savePrefs(); R.reader?.applyPrefs(prefs); syncAppearance();
+  prefs.fontPct = Math.max(FONT.min, Math.min(FONT.max, prefs.fontPct + +b.dataset.size * FONT.step)); savePrefs(); R.reader?.applyPrefs(prefs); syncAppearance();
+}));
+document.querySelectorAll("[data-line]").forEach((b) => (b.onclick = () => {
+  prefs.lineHeight = Math.round(Math.max(LINE.min, Math.min(LINE.max, prefs.lineHeight + +b.dataset.line * LINE.step)) * 10) / 10;
+  savePrefs(); R.reader?.applyPrefs(prefs); syncAppearance();
 }));
 
 /* ============================================================ stats */
