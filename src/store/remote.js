@@ -141,9 +141,13 @@ export function createRemote(url, anonKey) {
     async updateTbr(id, patch) { must(await sb.from("tbr_items").update(patch).eq("id", id)); },
     async deleteTbr(id) { must(await sb.from("tbr_items").delete().eq("id", id)); },
 
-    async ask({ book, question, selection, mode, cutoff }) {
+    async saveAnswer(row) { return must(await sb.from("ai_answers").insert(row).select("*").single()); },
+    async listAnswers(book_id) { return must(await sb.from("ai_answers").select("*").eq("book_id", book_id).order("created_at", { ascending: false })); },
+    async deleteAnswer(id) { must(await sb.from("ai_answers").delete().eq("id", id)); },
+
+    async ask({ book, question, selection, mode, cutoff, quality }) {
       const { data, error } = await sb.functions.invoke("ask", {
-        body: { question, selection, mode, cutoff, book_id: book.id },
+        body: { question, selection, mode, cutoff, quality, book_id: book.id },
       });
       if (error) {
         let msg = error.message;

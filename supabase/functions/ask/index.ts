@@ -1,5 +1,5 @@
 // Supabase Edge Function: POST /functions/v1/ask
-// Body: { question, book_id, cutoff: { spine_index, offset, cfi, label }, selection?, mode? }
+// Body: { question, book_id, cutoff: { spine_index, offset, cfi, label, chapter_start? }, selection?, mode?, quality? }
 // Holds GEMINI_API_KEY as a secret; the app never sees it or builds prompts.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { answerQuestion } from "../_shared/answer.js";
@@ -31,19 +31,19 @@ Deno.serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Bad JSON" }, 400); }
-  const { question, book_id, cutoff, selection, mode } = body ?? {};
+  const { question, book_id, cutoff, selection, mode, quality } = body ?? {};
   if (!book_id || !cutoff || typeof cutoff.spine_index !== "number") return json({ error: "book_id and cutoff are required" }, 400);
 
   const { data: book } = await admin.from("books").select("id,title").eq("id", book_id).eq("owner", user.id).single();
   if (!book) return json({ error: "Book not found" }, 404);
 
   // Prefix MVP: only sections up to (and including) the cutoff section.
-  const { data: sections, error } = await admin
-    .from("book_text")
-    .select("spine_index,title,text,start_pos")
+  // A chapter recap only needs the current chapter.
+  let q = admin.from("book_text").select("spine_index,title,text,start_pos")
     .eq("book_id", book_id).eq("owner", user.id)
-    .lte("spine_index", cutoff.spine_index)
-    .order("spine_index");
+    .lte("spine_index", cutoff.spine_index);
+  if (mode === "recap" && Number.isInteger(cutoff.chapter_start)) q = q.gte("spine_index", cutoff.chapter_start);
+  const { data: sections, error } = await q.order("spine_index");
   if (error) return json({ error: error.message }, 500);
 
   try {
@@ -51,17 +51,9 @@ Deno.serve(async (req) => {
       question, selection, mode, cutoff,
       bookTitle: book.title, cutoffLabel: cutoff.label,
       sections: sections ?? [], apiKey, model: Deno.env.get("GEMINI_MODEL") || undefined,
+      quality: quality === "thorough" ? "thorough" : "quick",
     });
-
-    // History (best effort; never blocks the answer).
-    const { data: thread } = await admin.from("ai_threads")
-      .insert({ owner: user.id, book_id, cutoff_location: cutoff.cfi ?? null }).select("id").single();
-    if (thread) {
-      await admin.from("ai_messages").insert([
-        { owner: user.id, thread_id: thread.id, role: "user", text: question || mode || "" },
-        { owner: user.id, thread_id: thread.id, role: "assistant", text: result.answer, citations: result.citations },
-      ]);
-    }
+    // (answers are saved by the app in "ai_answers", so they can be read back later)
     return json(result);
   } catch (e) {
     return json({ error: String((e as Error).message ?? e) }, 502);

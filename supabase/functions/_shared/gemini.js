@@ -1,16 +1,25 @@
 // Gemini calls shared by the Edge Functions (Deno) and the local dev server (Node).
-// Busy/overloaded responses (429, 5xx) are retried with a short backoff, then a
-// lighter fallback model is tried, so a demand spike rarely reaches the reader.
+// Each model gets a time limit. A busy, overloaded or slow model is not retried:
+// the next model in the list is tried at once (the big Flash models can hang for
+// a minute and then answer "503 busy"). Only the last model is retried with a
+// short backoff, so a demand spike rarely reaches the reader.
 
 export const GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 export const GEMINI_NATIVE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 export const DEFAULT_MODEL = "gemini-flash-latest";
-export const FALLBACK_MODELS = ["gemini-flash-lite-latest"];
+export const QUICK_MODEL = "gemini-flash-lite-latest";
+export const FALLBACK_MODELS = [QUICK_MODEL];
+// models to try, in order: "quick" answers start with Flash-Lite, "thorough" with Flash
+export function modelsFor(quality, model) {
+  const flash = model || DEFAULT_MODEL;
+  return quality === "thorough" ? [flash, QUICK_MODEL] : [QUICK_MODEL, flash];
+}
 export const DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image";
 export const FALLBACK_IMAGE_MODELS = ["gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"];
 
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
-const DELAYS = [1500, 4000]; // two retries per model
+const DELAYS = [1500, 4000]; // retries for the last model in the list
+const TIMEOUT = 25_000;      // per attempt; a slower model is skipped
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class GeminiError extends Error {
@@ -33,17 +42,27 @@ function friendly(status, body) {
   return `Gemini ${status}: ${String(body).slice(0, 300)}`;
 }
 
-/** Try each model in turn, retrying busy responses. `call(model)` returns a Response. */
-async function withFallback(models, call) {
+/** Try each model in turn. `call(model, signal)` returns a Response. */
+async function withFallback(models, call, timeout = TIMEOUT) {
   let last;
-  for (const model of [...new Set(models.filter(Boolean))]) {
-    for (let attempt = 0; attempt <= DELAYS.length; attempt++) {
-      const r = await call(model);
-      if (r.ok) return { r, model };
-      const body = await r.text().catch(() => "");
-      last = new GeminiError(r.status, body);
-      if (r.status === 404 || noQuota(r.status, body)) break; // model missing / not in plan: next model
-      if (!RETRY_STATUS.has(r.status)) throw last;  // real error: stop
+  const list = [...new Set(models.filter(Boolean))];
+  for (const [k, model] of list.entries()) {
+    const isLast = k === list.length - 1;
+    for (let attempt = 0; attempt <= (isLast ? DELAYS.length : 0); attempt++) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), timeout);
+      let r;
+      try { r = await call(model, ctl.signal); }
+      catch (e) { r = null; last = new GeminiError(504, ctl.signal.aborted ? "timed out" : String(e?.message || e)); }
+      finally { clearTimeout(timer); }
+      if (r?.ok) return { r, model };
+      if (r) {
+        const body = await r.text().catch(() => "");
+        last = new GeminiError(r.status, body);
+        if (r.status === 404 || noQuota(r.status, body)) break; // model missing / not in plan: next model
+        if (!RETRY_STATUS.has(r.status)) throw last;  // real error: stop
+      }
+      if (!isLast) break; // busy or slow: go to the next model right away
       if (attempt < DELAYS.length) await sleep(DELAYS[attempt]);
     }
   }
@@ -51,28 +70,29 @@ async function withFallback(models, call) {
 }
 
 /** Chat completion (OpenAI-compatible endpoint). Returns the reply text. */
-export async function callGemini({ apiKey, model, messages, temperature = 0.2, fetchImpl = fetch }) {
-  const { r } = await withFallback([model || DEFAULT_MODEL, ...FALLBACK_MODELS], (m) =>
+// `models` overrides the default order (e.g. modelsFor("quick")).
+export async function callGemini({ apiKey, model, models, messages, temperature = 0.2, fetchImpl = fetch, timeout }) {
+  const { r } = await withFallback(models || [model || DEFAULT_MODEL, ...FALLBACK_MODELS], (m, signal) =>
     fetchImpl(GEMINI_CHAT_URL, {
-      method: "POST",
+      method: "POST", signal,
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: m, messages, temperature }),
-    }));
+    }), timeout);
   const data = await r.json();
   return data?.choices?.[0]?.message?.content ?? "";
 }
 
 /** Image generation (native endpoint). Returns { mime, base64, model }. */
 export async function generateImage({ apiKey, model, prompt, fetchImpl = fetch }) {
-  const { r, model: used } = await withFallback([model || DEFAULT_IMAGE_MODEL, ...FALLBACK_IMAGE_MODELS], (m) =>
+  const { r, model: used } = await withFallback([model || DEFAULT_IMAGE_MODEL, ...FALLBACK_IMAGE_MODELS], (m, signal) =>
     fetchImpl(`${GEMINI_NATIVE_URL}/${encodeURIComponent(m)}:generateContent`, {
-      method: "POST",
+      method: "POST", signal,
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "3:4" } },
       }),
-    }));
+    }), 90_000); // pictures take longer than text
   const data = await r.json();
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const img = parts.find((p) => p.inlineData?.data || p.inline_data?.data);

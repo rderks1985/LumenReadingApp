@@ -7,7 +7,8 @@
 // RAG later: swap gatherContext() for "top chunks up to the cutoff";
 // nothing else (contract, app, reader, citation UI) changes.
 
-import { callGemini } from "./gemini.js";
+import { callGemini, modelsFor } from "./gemini.js";
+import { gatherMentions } from "./portrait.js";
 export { callGemini };
 
 // Roughly 120k tokens of book text. If the prefix is longer we keep the most
@@ -52,7 +53,7 @@ beginning up to the reader's current position. The reader has not read beyond it
 Rules:
 - Never use outside knowledge of this book, its sequels, adaptations, or its author's other work. If
   you recognise the book, pretend you do not. Never hint at anything that happens later.
-- Be short: 2–5 sentences, plain prose. Use **bold** for a character name or key term at most twice.
+- {LENGTH} Use **bold** for a character name or key term at most twice.
 - Support each factual claim with a citation marker like [1], [2] that refers to a verbatim quote you
   copy from the excerpt. Quotes must be exact substrings of the excerpt, 6–30 words, no ellipses.
 - If the excerpt does not contain enough to answer confidently, say so with status "insufficient".
@@ -74,23 +75,57 @@ const MODE_HINTS = {
     ? `Explain this, in the context of the story so far: "${s}"`
     : `Explain what is going on in the most recent passage.`,
   recent: () => `What just happened? Summarise the last few pages before the reader's position.`,
-  recap: () => `Recap the current chapter so far, up to the reader's position.`,
+  recap: () => `Recap this chapter (the excerpt is the current chapter up to the reader's position).`,
 };
 
-export function buildMessages({ question, selection, mode, bookTitle, sections, cutoffLabel }) {
-  const ctx = sections
-    .map((s) => `=== [S${s.spine_index}] ${s.title || "Section " + (s.spine_index + 1)} ===\n${s.text.trim()}`)
-    .join("\n\n");
+const LENGTH = {
+  short: "Be short: 2–5 sentences, plain prose.",
+  recap: "Write a full recap: 2–4 short paragraphs (separated by a blank line) that follow the chapter in story order — who is there, what happens, what changes, and how it ends so far. Use 4–8 citations.",
+};
+
+// How much of the book each kind of question needs. Less text = a faster answer.
+const RECENT_CHARS = 30_000;   // "what just happened"
+const EXPLAIN_CHARS = 150_000; // "explain this"
+const tail = (sections, max) => trimContext(sections, max).filter((s) => !s.text.startsWith("[earlier text omitted"));
+const render = (sections) => sections
+  .map((s) => `=== [S${s.spine_index}] ${s.title || "Section " + (s.spine_index + 1)} ===\n${s.text.trim()}`)
+  .join("\n\n");
+
+/**
+ * Pick the excerpt for a question. Returns { text, length } or null when the
+ * book has nothing on it yet (no need to ask the model).
+ */
+export function contextFor({ mode, selection, cutoff, prefix }) {
+  if (mode === "recap") {
+    const start = Number.isInteger(cutoff?.chapter_start) ? cutoff.chapter_start : cutoff.spine_index;
+    const chapter = prefix.filter((s) => s.spine_index >= start);
+    return { text: render(trimContext(chapter, 200_000)), length: "recap" };
+  }
+  if (mode === "recent") return { text: render(tail(prefix, RECENT_CHARS)), length: "short" };
+  if ((mode === "name-who" || mode === "name-meet") && selection) {
+    const m = gatherMentions(prefix, selection);
+    if (!m.mentions) return null;
+    // the mentions, plus the latest page or so for "where things stand now"
+    return { text: m.text + "\n\n=== The reader's most recent page ===\n" + render(tail(prefix, 4_000)), length: "short" };
+  }
+  if (mode === "explain") return { text: render(tail(prefix, EXPLAIN_CHARS)), length: "short" };
+  return { text: render(prefix), length: "short" };
+}
+
+export function buildMessages({ question, selection, mode, bookTitle, sections, context, length = "short", cutoffLabel }) {
+  const ctx = context ?? render(sections);
   let q = question?.trim();
   if (mode && MODE_HINTS[mode]) q = MODE_HINTS[mode](selection) + (q && q !== selection ? `\nReader's words: ${q}` : "");
   else if (selection) q = `${q}\n(The reader selected: "${selection}")`;
   return [
-    { role: "system", content: SYSTEM },
+    { role: "system", content: SYSTEM.replace("{LENGTH}", LENGTH[length] || LENGTH.short) },
     {
       role: "user",
+      // The book text comes first and the changing parts last, so Gemini can
+      // reuse (cache) the same opening between questions: faster and cheaper.
       content:
-        `Book: ${bookTitle || "Untitled"}\nThe reader is at: ${cutoffLabel || "the end of the excerpt"}\n\n` +
-        `<excerpt>\n${ctx}\n</excerpt>\n\nQuestion: ${q}`,
+        `Book: ${bookTitle || "Untitled"}\n\n<excerpt>\n${ctx}\n</excerpt>\n\n` +
+        `The reader is at: ${cutoffLabel || "the end of the excerpt"}\nQuestion: ${q}`,
     },
   ];
 }
@@ -125,10 +160,12 @@ export function parseAnswer(raw, sections) {
 }
 
 /** Full pipeline, given a way to load the book's sections. */
-export async function answerQuestion({ question, selection, mode, cutoff, bookTitle, cutoffLabel, sections, apiKey, model, fetchImpl }) {
+export async function answerQuestion({ question, selection, mode, cutoff, bookTitle, cutoffLabel, sections, apiKey, model, quality = "quick", fetchImpl }) {
   const prefix = trimContext(cutToPrefix(sections, cutoff));
   if (!prefix.length) return { status: "insufficient", answer: "You haven't read any of this book yet.", citations: [], options: [] };
-  const messages = buildMessages({ question, selection, mode, bookTitle, sections: prefix, cutoffLabel });
-  const raw = await callGemini({ apiKey, model, messages, fetchImpl });
+  const ctx = contextFor({ mode, selection, cutoff, prefix });
+  if (!ctx) return { status: "insufficient", answer: `“${selection}” doesn't appear in the book up to your spot.`, citations: [], options: [] };
+  const messages = buildMessages({ question, selection, mode, bookTitle, context: ctx.text, length: ctx.length, cutoffLabel });
+  const raw = await callGemini({ apiKey, models: modelsFor(quality, model), messages, fetchImpl });
   return parseAnswer(raw, prefix);
 }

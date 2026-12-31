@@ -42,6 +42,7 @@ export const local = {
     for (const s of secs) await idb.del("book_text", s.key);
     for (const m of (await idb.all("bookmarks")).filter((x) => x.book_id === id)) await idb.del("bookmarks", m.id);
     for (const p of (await idb.all("portraits")).filter((x) => x.book_id === id)) await idb.del("portraits", p.id);
+    for (const a of (await idb.all("ai_answers")).filter((x) => x.book_id === id)) await idb.del("ai_answers", a.id);
     await idb.del("files", id);
     await idb.del("reading_progress", id);
     await idb.del("books", id);
@@ -111,12 +112,16 @@ export const local = {
 
   // Same contract as the Edge Function. In local mode the dev server has no
   // database, so we pass the sections up to the cutoff section along.
-  async ask({ book, question, selection, mode, cutoff }) {
+  async saveAnswer(row) { const r = { id: uuid(), created_at: new Date().toISOString(), ...row }; await idb.put("ai_answers", r); return r; },
+  async listAnswers(book_id) { return (await idb.all("ai_answers")).filter((a) => a.book_id === book_id).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async deleteAnswer(id) { return idb.del("ai_answers", id); },
+
+  async ask({ book, question, selection, mode, cutoff, quality }) {
     const sections = (await this.getSections(book.id)).filter((s) => s.spine_index <= cutoff.spine_index);
     const r = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, selection, mode, cutoff, bookTitle: book.title, sections }),
+      body: JSON.stringify({ question, selection, mode, cutoff, quality, bookTitle: book.title, sections }),
     });
     const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);

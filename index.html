@@ -202,7 +202,15 @@
           <button data-wpm="1" aria-label="Faster">+</button>
         </div>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin:0;line-height:1.5">Used for “time left” in the reader. Most people read 200–300 words per minute; raise it if the estimate feels too long.</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 22px;line-height:1.5">Used for “time left” in the reader. Most people read 200–300 words per minute; raise it if the estimate feels too long.</p>
+      <div class="setting-row">
+        <label>AI answers</label>
+        <div class="appear-seg" id="aiQualitySeg">
+          <button data-quality="quick">Quick</button>
+          <button data-quality="thorough">Thorough</button>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:0;line-height:1.5">Quick uses Gemini Flash-Lite and answers in seconds. Thorough uses the larger Gemini Flash, which can take much longer when it’s busy.</p>
     </div>
   </div>
 
@@ -274,8 +282,9 @@
       <div class="cutoff-row"><span class="cutoff" id="askCutoff"></span></div>
       <div id="askSelected"></div>
       <button class="shortcut" data-ask="recent"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></span><span><span class="sc-t">What just happened?</span><span class="sc-d">Catch me up on the last few pages</span></span></button>
-      <button class="shortcut" data-ask="recap"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><span><span class="sc-t">Recap this chapter so far</span><span class="sc-d">A spoiler-safe summary up to your spot</span></span></button>
+      <button class="shortcut" data-ask="recap"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span><span><span class="sc-t">Recap this chapter</span><span class="sc-d">A fuller summary of this chapter, up to your spot</span></span></button>
       <button class="shortcut" id="askPortraits"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M6.5 19c1-3 3-4.5 5.5-4.5s4.5 1.5 5.5 4.5"/></svg></span><span><span class="sc-t">Character portraits</span><span class="sc-d">Draw a character from how the book describes them</span></span></button>
+      <button class="shortcut" id="askSaved"><span class="sc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg></span><span><span class="sc-t">Saved answers</span><span class="sc-d" id="askSavedDesc">Every answer is kept here to read back later</span></span></button>
       <div class="drawer-divider">Ask anything</div>
       <form class="ask-field" id="askForm">
         <input id="askInput" placeholder="e.g. Why did they leave so early?" autocomplete="off" enterkeyhint="send">
@@ -288,6 +297,12 @@
     <div class="grab"></div>
     <div class="sheet-head"><h3>Answer</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
     <div class="sheet-body" id="answerBody"></div>
+  </div>
+
+  <div class="sheet" id="sheet-answers">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>Saved answers</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-body" id="answersBody"></div>
   </div>
 
   <div class="sheet" id="sheet-dict">

@@ -1,6 +1,6 @@
 // Tiny promise wrapper around IndexedDB (local mode storage).
 const DB_NAME = "lumen";
-const VERSION = 3;
+const VERSION = 4;
 const STORES = {
   books: "id",
   files: "id",          // { id, blob }
@@ -13,6 +13,7 @@ const STORES = {
   vocab: "id",
   tbr_items: "id",      // to-read list entries
   portraits: "id",      // AI character portraits (image kept as a data URL)
+  ai_answers: "id",     // saved AI answers
 };
 
 let dbp;

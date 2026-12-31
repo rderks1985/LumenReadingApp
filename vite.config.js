@@ -23,7 +23,7 @@ function localAsk(env) {
         for await (const chunk of req) raw += chunk;
         let body;
         try { body = JSON.parse(raw); } catch { return send(400, { error: "Bad JSON" }); }
-        const { question, selection, mode, cutoff, bookTitle, sections } = body;
+        const { question, selection, mode, cutoff, bookTitle, sections, quality } = body;
 
         if (!env.GEMINI_API_KEY) {
           if (env.LUMEN_MOCK_AI === "1") return send(200, mockAnswer(sections, cutoff, selection));
@@ -32,7 +32,7 @@ function localAsk(env) {
         try {
           const result = await answerQuestion({
             question, selection, mode, cutoff, bookTitle, cutoffLabel: cutoff?.label,
-            sections: sections || [], apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || undefined,
+            sections: sections || [], apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || undefined, quality,
           });
           send(200, result);
         } catch (e) {

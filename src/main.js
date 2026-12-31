@@ -100,6 +100,7 @@ const prefs = Object.assign({ theme: "light", appTheme: "light", font: "serif", 
 if (prefs.fontPct == null) prefs.fontPct = SIZES[prefs.size ?? 2] ?? FONT.def;
 if (prefs.lineHeight == null) prefs.lineHeight = LINE.def;
 if (prefs.wpm == null) prefs.wpm = 250;
+if (prefs.aiQuality == null) prefs.aiQuality = "quick";
 const savePrefs = () => localStorage.setItem("lumen.prefs", JSON.stringify(prefs));
 // Two themes: prefs.theme is the reader's page; prefs.appTheme is everything else
 // (library, to-read, stats, lock). "system" follows the phone's dark mode.
@@ -131,9 +132,11 @@ document.querySelectorAll("[data-wpm]").forEach((b) => (b.onclick = () => {
 }));
 function syncAppSettings() {
   syncReadingSpeed();
+  document.querySelectorAll("#aiQualitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.quality === prefs.aiQuality));
   document.querySelectorAll("#appThemeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.apptheme === prefs.appTheme));
 }
 document.querySelectorAll("#appThemeSeg button").forEach((b) => (b.onclick = () => setAppTheme(b.dataset.apptheme)));
+document.querySelectorAll("#aiQualitySeg button").forEach((b) => (b.onclick = () => { prefs.aiQuality = b.dataset.quality; savePrefs(); syncAppSettings(); }));
 
 function go(screen) {
   closeSheets(); hideSelTool();
@@ -315,6 +318,7 @@ function bookMenu(id) {
   $("genericBody").innerHTML = `
     <button class="shortcut" data-act="open"><span class="sc-ic">${ICON.book}</span><span><span class="sc-t">Read</span><span class="sc-d">${b.progress ? `${pct(b)}% · ${esc(b.progress.chapter || "")}` : "Start from the beginning"}</span></span></button>
     <button class="shortcut" data-act="portraits"><span class="sc-ic">${ICON.portrait}</span><span><span class="sc-t">Character portraits</span><span class="sc-d">Draw and keep pictures of characters</span></span></button>
+    <button class="shortcut" data-act="answers"><span class="sc-ic">${ICON.chat}</span><span><span class="sc-t">Saved answers</span><span class="sc-d">Read back what you asked about this book</span></span></button>
     <button class="shortcut" data-act="edit"><span class="sc-ic">${ICON.pen}</span><span><span class="sc-t">Edit title or author</span><span class="sc-d">${esc(b.author || "No author")}</span></span></button>
     <button class="shortcut" data-act="cover"><span class="sc-ic">${ICON.image}</span><span><span class="sc-t">Change cover</span><span class="sc-d">Pick a picture from your device</span></span></button>
     ${b.progress ? `<button class="shortcut" data-act="reset"><span class="sc-ic">${ICON.reset}</span><span><span class="sc-t">Remove reading progress</span><span class="sc-d">Start again from the beginning</span></span></button>` : ""}
@@ -326,6 +330,7 @@ function bookMenu(id) {
     if (a === "finish") openFinish({ mark: true, book: b });
     if (a === "portraits") openPortraits(b);
     if (a === "edit") editBookInfo(b);
+    if (a === "answers") { await openBook(id); if (R.book?.id === id) openAnswers(); }
     if (a === "cover") pickCover(b);
     if (a === "reset") {
       const ok = await confirmSheet({ title: "Remove reading progress?", text: `Your place in “${b.title}” (${pct(b)}%) is cleared and the book starts from the beginning. Your stats and finished history are kept.`, ok: "Remove progress" });
@@ -597,11 +602,21 @@ $("askInput").oninput = () => { $("askSend").disabled = !$("askInput").value.tri
 $("askForm").onsubmit = (e) => { e.preventDefault(); const q = $("askInput").value.trim(); if (q) runAsk({ question: q, selection: R.sel }); };
 document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => runAsk({ mode: b.dataset.ask, selection: R.sel })));
 
-const TITLES = { "name-who": (s) => `Who’s ${s}?`, "name-meet": (s) => `Where did I meet ${s}?`, explain: (s) => (s ? "Explain this" : "Explain"), recent: () => "What just happened?", recap: () => "Recap this chapter so far" };
+const TITLES = { "name-who": (s) => `Who’s ${s}?`, "name-meet": (s) => `Where did I meet ${s}?`, explain: (s) => (s ? "Explain this" : "Explain"), recent: () => "What just happened?", recap: () => "Recap this chapter" };
+
+// The chapter you're in starts at the last table-of-contents entry at or before
+// your section; a recap only sends that part of the book.
+function withChapterStart(c) {
+  let start = null;
+  for (const e of R.book?.chapters?.toc || []) {
+    if (e.spine_index != null && e.spine_index <= c.spine_index && (start == null || e.spine_index > start)) start = e.spine_index;
+  }
+  return { ...c, chapter_start: start ?? c.spine_index };
+}
 
 async function runAsk(req, overrideCutoff) {
-  const cutoff = overrideCutoff || R.cutoff;
-  if (!cutoff) { toast("Turn a page first so I know where you are"); return; }
+  if (!(overrideCutoff || R.cutoff)) { toast("Turn a page first so I know where you are"); return; }
+  const cutoff = withChapterStart(overrideCutoff || R.cutoff);
   const sel = req.selection;
   // a selection past your reading spot (e.g. while visiting) would leak spoilers
   if (!overrideCutoff && sel?.spine_index != null && sel.spine_index > cutoff.spine_index) return beyondCutoff(req);
@@ -614,8 +629,16 @@ async function runAsk(req, overrideCutoff) {
       <div class="sk" style="width:100%"></div><div class="sk" style="width:94%"></div><div class="sk" style="width:88%"></div><div class="sk" style="width:60%"></div></div>`;
   openSheet("answer");
   try {
-    const res = await store.ask({ book: R.book, question: req.question, selection: sel?.text || null, mode: req.mode, cutoff });
-    renderAnswer(title, res, cutoff);
+    const book = R.book;
+    const res = await store.ask({ book, question: req.question, selection: sel?.text || null, mode: req.mode, cutoff, quality: prefs.aiQuality });
+    renderAnswer(title, res, cutoff, { mode: req.mode });
+    // keep every real answer, so it can be read back later
+    if (res.status === "answer") {
+      store.saveAnswer({ book_id: book.id, title, mode: req.mode || null, question: req.question || null, selection: sel?.text || null,
+        status: res.status, answer: res.answer, citations: res.citations, cutoff })
+        .then(() => { const s = $("ansSaved"); if (s) s.innerHTML = `${ICON.check}Saved · find it again under Ask → Saved answers`; })
+        .catch((e) => console.warn("saving the answer failed:", e.message));
+    }
   } catch (e) {
     body.innerHTML = `<div class="cutoff-row"><span class="cutoff">${ICON.book}${esc(cutoffLabel(cutoff))}</span></div><div class="ans-q">${esc(title)}</div>
       <div class="notice err"><div class="ni">${ICON.warn}</div><div><h4>Couldn’t get an answer</h4><p>Something went wrong reaching the assistant. Your place in the book is untouched.</p><p style="font-size:12px;color:var(--muted);margin-top:6px">${esc(e.message)}</p></div></div>
@@ -643,9 +666,9 @@ function fmtAnswer(text, n) {
     .replace(/\[(\d+)\]/g, (m, k) => (n.has(+k) ? `<span class="cite" data-cite="${k}">${k}</span>` : ""))
     .replace(/\n/g, "<br>")}</p>`).join("");
 }
-function renderAnswer(title, res, cutoff) {
+function renderAnswer(title, res, cutoff, { mode, saved } = {}) {
   R.lastAnswer = { title, res, cutoff };
-  const head = `<div class="cutoff-row"><span class="cutoff">${ICON.book}${esc(cutoffLabel(cutoff))}</span></div><div class="ans-q">${esc(title)}</div>`;
+  const head = `<div class="cutoff-row"><span class="cutoff">${ICON.book}${esc(cutoffLabel(cutoff))}</span></div>${saved ? `<div class="ans-when">Saved ${fmtDate(saved.created_at)}</div>` : ""}<div class="ans-q">${esc(title)}</div>`;
   const body = $("answerBody");
   if (res.status === "ambiguous" && res.options?.length) {
     body.innerHTML = head + `<div class="notice warn"><div class="ni">${ICON.warn}</div><div><h4>More than one character fits</h4><p>${esc(res.answer || "That name could mean more than one person so far. Which did you mean?")}</p></div></div>
@@ -664,18 +687,51 @@ function renderAnswer(title, res, cutoff) {
     return;
   }
   const nums = new Set(res.citations.map((c) => c.n));
-  body.innerHTML = head + `<div class="ans-sub">A short answer from what you’ve read so far</div>
+  body.innerHTML = head + `<div class="ans-sub">${mode === "recap" ? "A recap of this chapter, up to your spot" : "An answer from what you’ve read so far"}</div>
     <div class="ans-text">${fmtAnswer(res.answer, nums)}</div>
     ${res.citations.length ? `<div class="sources"><h5>From the book · up to your spot</h5>
       ${res.citations.map((c) => `<button class="source" data-cite="${c.n}"><span class="sn">${c.n}</span><div><div class="sloc">${esc(c.section_title || "")}</div><div class="stext">“${esc(c.quote)}”</div></div><span class="sgo">${ICON.chev}</span></button>`).join("")}
     </div>` : ""}
     <div class="ans-actions">
       ${res.citations.length ? `<button class="btn btn-line btn-block" data-cite="${res.citations[0].n}">${ICON.book}Show me the passage</button>` : ""}
-      <button class="btn btn-ghost btn-block" id="ansBack">Back to my place</button>
-    </div>`;
-  $("ansBack").onclick = backToMyPlace;
+      ${saved ? `<button class="btn btn-line btn-block" id="ansList">All saved answers</button><button class="btn btn-ghost btn-block" id="ansDel" style="color:var(--bad)">Delete this answer</button>` : `<button class="btn btn-ghost btn-block" id="ansBack">Back to my place</button>`}
+    </div>
+    ${saved ? "" : '<div class="ans-saved" id="ansSaved"></div>'}`;
+  if (saved) {
+    $("ansList").onclick = () => openAnswers();
+    $("ansDel").onclick = async () => {
+      if (!(await confirmSheet({ title: "Delete this answer?", text: `“${title}” is removed from your saved answers.`, ok: "Delete" }))) return openSheet("answer");
+      await store.deleteAnswer(saved.id); toast("Answer deleted"); openAnswers();
+    };
+  } else $("ansBack").onclick = backToMyPlace;
   body.querySelectorAll("[data-cite]").forEach((el) => (el.onclick = () => visitCitation(res.citations.find((c) => c.n === +el.dataset.cite))));
 }
+
+/* ---------------- saved answers ---------------- */
+async function openAnswers() {
+  if (!R.book) return;
+  const body = $("answersBody");
+  body.innerHTML = `<div class="ai-loading"><div class="sk" style="width:100%"></div><div class="sk" style="width:80%"></div></div>`;
+  openSheet("answers");
+  let list = [];
+  try { list = await store.listAnswers(R.book.id); }
+  catch (e) { body.innerHTML = `<div class="notice err"><div class="ni">${ICON.warn}</div><div><h4>Couldn’t load saved answers</h4><p>${esc(e.message)}</p></div></div>`; return; }
+  if (!list.length) {
+    body.innerHTML = `<p class="sa-empty">No saved answers for this book yet. Every answer you get from Ask is kept here automatically.</p>`;
+    return;
+  }
+  body.innerHTML = list.map((a) => `<button class="sa-item" data-aid="${a.id}">
+      <div class="sa-t">${esc(a.title)}</div>
+      <div class="sa-d">${esc(trim(a.answer.replace(/\[\d+\]|\*\*/g, ""), 110))}</div>
+      <div class="sa-m">${fmtDate(a.created_at)}${a.cutoff?.label ? " · " + esc(trim(a.cutoff.label, 30)) : ""}</div>
+    </button>`).join("");
+  body.querySelectorAll("[data-aid]").forEach((el) => (el.onclick = () => {
+    const a = list.find((x) => x.id === el.dataset.aid);
+    renderAnswer(a.title, { status: a.status, answer: a.answer, citations: a.citations || [], options: [] }, a.cutoff || {}, { mode: a.mode, saved: a });
+    openSheet("answer");
+  }));
+}
+$("askSaved").onclick = () => openAnswers();
 
 /* ---------------- citation visits ---------------- */
 async function visitCitation(c) {
