@@ -251,7 +251,28 @@ async function renderLibrary() {
       </div>
       <div class="resume-chip">${ICON.play}</div>
     </button>` : "";
+  renderUpNext();
   renderShelf();
+}
+const upNext = () => S.books.filter((b) => b.up_next != null && !isFinished(b)).sort((a, b) => a.up_next - b.up_next);
+function renderUpNext() {
+  const list = upNext();
+  $("upNextWrap").innerHTML = list.length ? `
+    <div class="sec-head"><h4>Up next <span class="count">${list.length}</span></h4></div>
+    <div class="upnext-row">${list.map((b, i) => `<div class="bookcard">
+      <button class="more" data-menu="${b.id}" aria-label="Book options">${ICON.dots}</button>
+      <button style="width:100%;text-align:left" data-open="${b.id}">
+        <div class="bc" style="${coverStyle(b)}"><span class="un-pos">${i + 1}</span>${b.cover ? "" : `<span class="bt">${esc(b.title)}</span>`}</div>
+        <div class="bmeta"><div class="t">${esc(b.title)}</div><div class="a">${esc(b.author || "")}</div></div>
+      </button></div>`).join("")}</div>` : "";
+}
+async function setUpNext(b, action) {
+  const list = upNext();
+  const val = action === "add" ? (list.length ? list[list.length - 1].up_next + 1 : 1)
+    : action === "front" ? (list.length ? list[0].up_next - 1 : 1) : null;
+  try { await store.updateBook(b.id, { up_next: val }); } catch (e) { return toast("Couldn’t save: " + e.message); }
+  toast(action === "remove" ? "Removed from Up next" : action === "front" ? "Moved to the front of Up next" : "Added to Up next");
+  renderLibrary();
 }
 function renderShelf() {
   const cfg = FILTERS[S.filter], q = S.query.toLowerCase();
@@ -318,6 +339,10 @@ function bookMenu(id) {
   $("genericBody").innerHTML = `
     <button class="shortcut" data-act="open"><span class="sc-ic">${ICON.book}</span><span><span class="sc-t">Read</span><span class="sc-d">${b.progress ? `${pct(b)}% · ${esc(b.progress.chapter || "")}` : "Start from the beginning"}</span></span></button>
     <button class="shortcut" data-act="portraits"><span class="sc-ic">${ICON.portrait}</span><span><span class="sc-t">Character portraits</span><span class="sc-d">Draw and keep pictures of characters</span></span></button>
+    ${isFinished(b) ? "" : b.up_next == null
+      ? `<button class="shortcut" data-act="upnext-add"><span class="sc-ic">${ICON.plus}</span><span><span class="sc-t">Add to Up next</span><span class="sc-d">Line it up as one of your next reads</span></span></button>`
+      : `${upNext()[0]?.id !== b.id ? `<button class="shortcut" data-act="upnext-front"><span class="sc-ic">${ICON.chev}</span><span><span class="sc-t">Read this next</span><span class="sc-d">Move it to the front of Up next</span></span></button>` : ""}
+         <button class="shortcut" data-act="upnext-remove"><span class="sc-ic">✕</span><span><span class="sc-t">Remove from Up next</span><span class="sc-d">It stays in your library</span></span></button>`}
     <button class="shortcut" data-act="answers"><span class="sc-ic">${ICON.chat}</span><span><span class="sc-t">Saved answers</span><span class="sc-d">Read back what you asked about this book</span></span></button>
     <button class="shortcut" data-act="edit"><span class="sc-ic">${ICON.pen}</span><span><span class="sc-t">Edit title or author</span><span class="sc-d">${esc(b.author || "No author")}</span></span></button>
     <button class="shortcut" data-act="cover"><span class="sc-ic">${ICON.image}</span><span><span class="sc-t">Change cover</span><span class="sc-d">Pick a picture from your device</span></span></button>
@@ -330,6 +355,7 @@ function bookMenu(id) {
     if (a === "finish") openFinish({ mark: true, book: b });
     if (a === "portraits") openPortraits(b);
     if (a === "edit") editBookInfo(b);
+    if (a.startsWith("upnext-")) { closeSheets(); setUpNext(b, a.slice(7)); }
     if (a === "answers") { await openBook(id); if (R.book?.id === id) openAnswers(); }
     if (a === "cover") pickCover(b);
     if (a === "reset") {
@@ -423,6 +449,7 @@ if (import.meta.env.DEV) window.__lumen = R; // debugging aid in `npm run dev` o
 
 async function openBook(id) {
   closeSheets();
+  if (R.reader) closeReader(); // switching straight from one book to another
   go("reader");
   $("readerLoading").style.display = "grid";
   setControls(false);
@@ -448,6 +475,8 @@ async function openBook(id) {
     });
     await R.reader.open(buf, R.placeCfi, prefs);
     R.reader.wireMargins($("readerStage"));
+    // reading it now: it moves from Up next to "Continue reading"
+    if (book.up_next != null) store.updateBook(book.id, { up_next: null }).catch(() => {});
     $("readerLoading").style.display = "none";
     R.session = await store.startSession(id).catch(() => null);
     R.maxAbs = R.desc?.abs || 0;
@@ -485,7 +514,22 @@ function onRelocated(d, visiting) {
     R.maxAbs = d.abs;
     clearTimeout(sessT); sessT = setTimeout(() => R.flushSession(), 3000);
   }
-  if (d.atEnd && !isFinished(R.book)) setTimeout(() => toast("You reached the end · mark it finished in Stats"), 400);
+  if (d.atEnd) askToFinish();
+}
+// On the last page: ask once per opening whether to mark the book finished.
+// Skipped if it was already marked finished in the last week (a fresh finish);
+// an older finish means this is a reread, so ask again.
+function askToFinish() {
+  const book = R.book;
+  if (!book || R.endAskedFor === book.id) return;
+  R.endAskedFor = book.id;
+  const last = S.finished.filter((f) => f.book_id === book.id).map((f) => f.finished_on).sort().pop();
+  if (last && Date.now() - new Date(last + "T12:00:00") < 7 * 864e5) return;
+  setTimeout(async () => {
+    if (R.book?.id !== book.id) return;
+    const ok = await confirmSheet({ title: "You reached the end", text: `Mark “${book.title}” as finished? You can add a rating and the date next.`, ok: "Mark as finished", cancel: "Not now" });
+    if (ok && R.book?.id === book.id) openFinish({ mark: true, book: S.books.find((b) => b.id === book.id) || book });
+  }, 500);
 }
 R.flushSession = (end) => {
   if (!R.session || (!R.sessionDirty && !end)) return;
@@ -1025,6 +1069,15 @@ function openFinish({ mark, book, rec }) {
       if (st.id) await store.updateFinished(st.id, row); else await store.addFinished(row);
       closeSheets();
       toast(mark ? `Marked “${row.title}” as finished` : "Saved");
+      if (mark && row.book_id) {
+        S.finished = await store.listFinished().catch(() => S.finished);
+        const done = S.books.find((b) => b.id === row.book_id);
+        if (done?.up_next != null) { await store.updateBook(done.id, { up_next: null }); done.up_next = null; }
+        const next = upNext()[0];
+        if (next) setTimeout(async () => {
+          if (await confirmSheet({ title: "Up next", text: `Start “${next.title}”${next.author ? " by " + next.author : ""}?`, ok: "Start reading", cancel: "Not now" })) openBook(next.id);
+        }, 700);
+      }
       if (S.screen === "stats") renderStats(); else if (S.screen === "library") renderLibrary();
     };
     $("finDel")?.addEventListener("click", async () => {

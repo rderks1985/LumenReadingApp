@@ -498,3 +498,13 @@ input,select{font-family:inherit}
 .sa-d{font-size:13px;color:var(--ink-soft);line-height:1.45;margin-top:3px}
 .sa-m{font-size:11.5px;color:var(--muted);margin-top:5px}
 .sa-empty{font-size:14px;color:var(--muted);line-height:1.5;padding:8px 2px 16px}
+
+/* up next */
+.upnext-row{display:flex;gap:14px;overflow-x:auto;padding:0 20px 20px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.upnext-row::-webkit-scrollbar{display:none}
+.upnext-row .bookcard{flex:0 0 104px;scroll-snap-align:start}
+.upnext-row .bookcard .bc{padding:9px}
+.upnext-row .bookcard .bc .bt{font-size:12.5px}
+.upnext-row .bmeta .t{font-size:13px}
+.un-pos{position:absolute;top:7px;left:7px;z-index:3;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.sec-head h4 .count{font-weight:600;color:var(--muted);margin-left:4px}

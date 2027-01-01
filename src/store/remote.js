@@ -28,7 +28,7 @@ export function createRemote(url, anonKey) {
 
     async listBooks() {
       // no chapters here: the full table of contents is only loaded when a book is opened
-      const books = must(await sb.from("books").select("id,title,author,cover,status,total_locations,total_chars,file_hash,added_at").eq("status", "ready"));
+      const books = must(await sb.from("books").select("id,title,author,cover,status,total_locations,total_chars,file_hash,added_at,up_next").eq("status", "ready"));
       const prog = must(await sb.from("reading_progress").select("*"));
       const pm = new Map(prog.map((p) => [p.book_id, p]));
       return books.map((b) => ({ ...b, progress: pm.get(b.id) || null }))
